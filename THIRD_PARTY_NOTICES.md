@@ -8,3 +8,8 @@
 - Game names and data remain the property of their respective owners. No account inventory, game screenshots or user configuration database is included.
 
 - GOODScanner backend: https://github.com/Anyrainel/GOODScanner, v2026.09.30 / bffc4aad040eac0bb5f10c8b0b2ef86121fb29b5. Uses its genshin_scanner and yas_core libraries (GPL-2.0-or-later). The Workbench headless host adds local authorization, cancellation, five-star scan scope, strict matching, inline equipment receipts, ordinary-artifact staged enhancement, material-rarity checks, durable confirmation journals and foreground-loss protection; no network packet-capture feature is built. Matching source and dependencies accompany the Release. Patch entry: tools/patch_goodscanner.py.
+
+
+- GG 精确导入使用独立的、未修改的 Windows GGScanner v2026.11.27。随工坊配套的是该版本的可执行文件、对应 ONNX Runtime 和已校验的公共游戏映射。对应源码、依赖声明及第三方告示见 [固定版本](https://github.com/Anyrainel/GGScanner/tree/v2026.11.27) 和 [上游告示](https://github.com/Anyrainel/GGScanner/blob/v2026.11.27/THIRD_PARTY_NOTICES.md)。登录库存只通过本机的只读导出接口取得。
+- Character portraits are Genshin Impact artwork © miHoYo. The software license does not cover the artwork.
+- GGScanner is an optional, separate component. See licenses/GGScanner-v2026.11.27-NOTICES.md. psutil and pywin32 retain their respective licenses.

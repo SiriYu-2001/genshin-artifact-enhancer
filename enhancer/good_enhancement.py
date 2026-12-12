@@ -73,6 +73,8 @@ def before_from_payload(template,payload):
 
 
 def main(reconcile_only=False):
+    from .execution_backend import require_supported
+    require_supported(ROOT,'enhance')
     from .job_control import pending_operations
     if reconcile_only and not pending_operations(ROOT/'runtime'):
         return {'status':'reconciled','game_consumption':False}
@@ -107,7 +109,7 @@ def main(reconcile_only=False):
         try:
             _,response=client.run('/enhance',body,directory,action,timeout=600,
                 progress_context={'target_name':names[target_id],'target_set':SET_LABELS.get(target.set_key,target.set_key),
-                                  'off_piece':target.set_key!=profile.data['set_key']})
+                                  'off_piece':target.set_key not in (profile.data['set_pool'] if profile.data.get('set_requirement')=='2+2' else [profile.data['set_key']])})
         except Exception as exc:
             save(run/'last-error.json',{'stage':action,'operation_id':body['operationId'],'message':str(exc),'time':datetime.now().isoformat()})
             raise
@@ -181,7 +183,7 @@ def main(reconcile_only=False):
     save(run/'target-state.json',{'index':int(target_id.rsplit(':',1)[1]),'name':names[target_id],
         'setKey':target.set_key,'slotKey':target.slot,'mainStatKey':target.main,'rarity':5,'level':target.level,'lock':target.locked,
         'equipped':target.equipped,'equip_raw':'','special':kind=='defined','enhancement_kind':kind,'source':'GOODScanner_source_verification',
-        'substats':[{'key':s.key,'value':float(s.value),'pending':s.pending} for s in target.stats]})
+        'substats':[s.observed_fields() for s in target.stats]})
     print(json.dumps({'phase':'source_verified','kind':kind,'message':'已核实为普通圣遗物' if kind=='ordinary' else '已核实为定制圣遗物，保底信息未完整时暂不自动培养'},ensure_ascii=False),flush=True)
     while True:
         if stop_requested(ROOT):raise RuntimeError('已中断')

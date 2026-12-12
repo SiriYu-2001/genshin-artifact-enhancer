@@ -7,9 +7,9 @@ import json
 import unittest
 
 from enhancer.dust import transition,infer_bases,DustAdvisor,COST
-from enhancer.dust_report import settings
+from enhancer.dust_report import calculate,settings,merge_bases
 from enhancer.elixir import upgrade_counts
-from enhancer.model import Artifact,Stat,Profile,SLOTS,ROLLS
+from enhancer.model import Artifact,Stat,Profile,SLOTS,ROLLS,MEANS
 from enhancer.ui_config import compile_config
 from enhancer.ui_server import Backend,public_report
 from test_planner import piece,ROOT
@@ -39,6 +39,79 @@ class DustTests(unittest.TestCase):
         outcomes=upgrade_counts(5,4)
         self.assertEqual(sum(p for c,p in outcomes if c[0]+c[1]==5),F(1,32))
         self.assertEqual(sum(p for c,p in outcomes if c[0]+c[1]==4),F(31,32))
+
+    def test_retaining_the_old_build_can_favor_locking_a_zero_weight_stat(self):
+        p=Profile.load(ROOT/'profiles/木偶.json')
+        keys=('atk_', 'hp_', 'def', 'eleMas')
+        p.data['weights']={k:str(w*MEANS[k]/max(ROLLS[k])) for k,w in zip(keys,(4,1,0,0))}
+        p.data['artifact_crit_rate_min']=p.data['artifact_energy_recharge_min']=0
+        bases={k:min(ROLLS[k]) for k in keys}
+        # Five previous enhancements: two maximum attack rolls and three flat DEF.
+        old=[bases[k]+count*max(ROLLS[k]) for k,count in zip(keys,(2,0,3,0))]
+        a=replace(piece('candidate'),stats=tuple(Stat(k,v,exact=True) for k,v in zip(keys,old)))
+        advisor=DustAdvisor([a]+[piece(s,s) for s in SLOTS[1:]],p)
+        meta={'upgrade_rolls':5,'initial_values':bases}
+        actions=advisor.evaluate(a,meta)['actions']
+        two={tuple(x['selected']):x['guarantees']['2'] for x in actions}
+        high=two['atk_','hp_'];low=two['atk_','def']
+        self.assertGreater(low['expected_gain_lower'],high['expected_gain_upper'])
+        self.assertGreater(low['probability_lower'],high['probability_upper'])
+        self.assertAlmostEqual(low['expected_gain_lower'],two['atk_','eleMas']['expected_gain_lower'])
+        fixed=advisor.evaluate(replace(a,special='defined'),dict(meta,defined_pair=['atk_','hp_']))
+        self.assertEqual([x['selected'] for x in fixed['actions']],[['atk_','hp_']])
+
+    def test_manual_bases_only_complete_compatible_history(self):
+        history={'initial_values':{'critRate_':3.5},'upgrade_rolls':5}
+        merged=merge_bases(history,{'initial_values':{'def':18.52},'defined_pair':['critRate_','def']})
+        self.assertEqual(merged['initial_values'],{'critRate_':3.5,'def':18.52})
+        for m in ({'initial_values':{'critRate_':2.72}},{'upgrade_rolls':4}):
+            with self.assertRaisesRegex(ValueError,'冲突'):merge_bases(history,m)
+        with self.assertRaisesRegex(ValueError,'冲突'):
+            merge_bases(merged,{'defined_pair':['critRate_','eleMas']})
+        self.assertEqual(merge_bases(merged,{'defined_pair':['def','critRate_']})['upgrade_rolls'],5)
+
+    def test_no_gain_or_already_met_target_has_no_spending_card(self):
+        from test_resource_planning import inputs
+        with TemporaryDirectory() as tmp:
+            config_dir,snapshot,demand=inputs(Path(tmp))
+            data=json.loads((config_dir/'config.json').read_text(encoding='utf8'))
+            data['demands'][0]['profile'].update(weights={},resource_target_score=0.)
+            data['dust'].update(budget=2,objective='target_probability')
+            compile_config(data,config_dir)
+            result=calculate(config_dir,snapshot,demand)
+            self.assertTrue(result['actions'])
+            self.assertFalse(any(result['rankings'].values()))
+            self.assertIn('停手',result['message'])
+
+    def test_good_import_to_short_and_long_term_reports(self):
+        from enhancer.import_inventory import parse_document,commit_import
+        from enhancer.longterm import dust_samples
+        from test_import_inventory import good_artifact,document
+        cfg=config()
+        cfg['dust']={'budget':2,'longterm':{'enabled':True,'days':0,'samples':128}}
+        items=[]
+        for slot in SLOTS:
+            main=cfg['demands'][0]['profile']['main_stats'][slot][0]
+            a=good_artifact(slotKey=slot,mainStatKey=main)
+            for s,tiers in zip(a['substats'],[[3.5,3.11,3.11,3.11,3.11,2.72],[5.18],[18.65],[18.52]]):
+                s['rolls']=tiers
+            items.append(a)
+        items.append(dict(items[0],elixirCrafted=True))
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp);compile_config(cfg,root/'config')
+            rows,summary=parse_document(document(items));self.assertTrue(summary['can_import'],summary)
+            path,_=commit_import(root,rows,summary,'good.json')
+            with patch('enhancer.longterm.dust_samples',wraps=dust_samples) as draw:
+                result=calculate(root/'config',{'path':path},'odetta')
+            self.assertTrue(draw.call_args_list)
+            for call in draw.call_args_list:
+                self.assertEqual(call.args[3]['initial_values']['critRate_'],3.5)
+                self.assertEqual(call.args[3]['upgrade_rolls'],5)
+        public=public_report(result)
+        for item in public['inventory'][:-1]:
+            self.assertTrue(item['initial_exact'])
+            self.assertEqual(len(item['pair_comparison']),6)
+        self.assertIn('锁定词条',public['inventory'][-1]['error'])
 
     def test_count_inference_uses_joint_history_and_preserves_unknown_bases(self):
         cases=infer_bases(example_piece())

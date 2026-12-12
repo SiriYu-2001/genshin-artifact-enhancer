@@ -1,0 +1,11 @@
+{
+  "manifest_version": 1,
+  "name": "圣遗物工坊 BGI 执行器",
+  "version": "0.1.0-dev",
+  "bgi_version": "0.66.0",
+  "description": "由 BGI 完成圣遗物识别和输入，工坊负责库存与计算。当前验收阶段禁止强化及任何素材消耗。",
+  "authors": [{"name": "SiriYu-2001", "link": "https://github.com/SiriYu-2001/genshin-artifact-enhancer"}],
+  "main": "main.js",
+  "library": ["."],
+  "saved_files": ["runtime/**"]
+}

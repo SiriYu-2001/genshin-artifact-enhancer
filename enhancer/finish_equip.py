@@ -48,20 +48,16 @@ def allocate_active(inventory,campaign,names,scene=None):
             scene=0
         if isinstance(scene,bool) or not isinstance(scene,int) or not 0<=scene<len(campaign.scenarios):raise ValueError('穿戴场景无效')
         allowed=set(campaign.scenarios[scene])
-    selected=[];characters=set();skipped=[];result=None
-    for demand in campaign.demands:
-        aliases=set(demand.profile.data['character_aliases'])|{demand.profile.data['character']}
-        if allowed is not None and demand.id not in allowed:reason='outside_selected_scene'
-        elif aliases & characters:reason='higher_priority_loadout_for_same_character'
-        else:reason=None
-        if reason:
-            skipped.append({'id':demand.id,'reason':reason});continue
-        candidate=Campaign(selected+[demand],campaign.equipment,'priority',None,campaign.reserved_ids)
-        trial=allocate(inventory,candidate,names)
-        if trial['demands'][-1]['status']!='ready':
-            skipped.append({'id':demand.id,'reason':'no_complete_build'});continue
-        selected.append(demand);characters.update(aliases);result=trial
-    if result is None:raise ValueError('没有可穿戴的完整配装')
+    # Earlier claims in a priority pass are independent of later choices.
+    # Only complete, actually wearable builds reserve pieces or character aliases.
+    demands=[d for d in campaign.demands if allowed is None or d.id in allowed]
+    active=Campaign(demands,campaign.equipment,'priority',None,campaign.reserved_ids)
+    result=allocate(inventory,active,names,equip_only=True)
+    if not result['demands']:raise ValueError('没有可穿戴的完整配装')
+    reasons=result.pop('skipped')
+    if allowed is not None:
+        reasons.update({d.id:'outside_selected_scene' for d in campaign.demands if d.id not in allowed})
+    skipped=[{'id':d.id,'reason':reasons[d.id]} for d in campaign.demands if d.id in reasons]
     return result,skipped
 
 

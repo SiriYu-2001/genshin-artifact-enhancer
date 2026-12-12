@@ -123,7 +123,7 @@ def effective_profile(campaign, demand, claims):
     return p,blocked
 
 
-def allocate(inventory, campaign, names,bootstrap_plans=None):
+def allocate(inventory, campaign, names,bootstrap_plans=None, *, equip_only=False):
     """Reserve mature builds from highest to lowest priority, retaining item IDs."""
     reserved=set(campaign.reserved_ids)
     for demand in campaign.demands:reserved.update(demand.profile.data.get('reserved_ids',[]))
@@ -131,9 +131,21 @@ def allocate(inventory, campaign, names,bootstrap_plans=None):
     if unknown:raise ValueError(f'Reservation IDs not present in this scan: {sorted(unknown)}')
     claims={}
     rows=[]
+    equipped_aliases=set()
+    skipped={}
     for demand in campaign.demands:
+        if equip_only:
+            aliases=set(demand.profile.data.get('character_aliases',[])) | {demand.profile.data['character']}
+            if aliases & equipped_aliases:
+                skipped[demand.id]='higher_priority_loadout_for_same_character'
+                continue
         profile,blocked=effective_profile(campaign,demand,claims)
         build=select_build(inventory,profile)
+        if equip_only:
+            if not build:
+                skipped[demand.id]='no_complete_build'
+                continue
+            equipped_aliases.update(aliases)
         bootstrap=None
         if build is None:
             from .bootstrap import plan as bootstrap_plan
@@ -154,9 +166,9 @@ def allocate(inventory, campaign, names,bootstrap_plans=None):
              'blocked_by_higher_demands':blocked,'effective_profile':profile.data}
         from .capped import main_energy,main_crit
         row['artifact_crit_rate_min']=profile.data.get('artifact_crit_rate_min',0)
-        row['artifact_crit_rate_total']=float(sum(main_crit(a)+sum(s.value for s in a.stats if s.key=='critRate_' and not s.pending) for a in build)) if build else None
+        row['artifact_crit_rate_total']=float(sum(main_crit(a)+sum(s.scoring_value for s in a.stats if s.key=='critRate_' and not s.pending) for a in build)) if build else None
         row['artifact_energy_recharge_min']=profile.data.get('artifact_energy_recharge_min',0)
-        row['artifact_energy_recharge_total']=float(sum(main_energy(a)+sum(s.value for s in a.stats if s.key=='enerRech_' and not s.pending) for a in build)) if build else None
+        row['artifact_energy_recharge_total']=float(sum(main_energy(a)+sum(s.scoring_value for s in a.stats if s.key=='enerRech_' and not s.pending) for a in build)) if build else None
         rows.append(row)
         for identifier in ids:claims.setdefault(identifier,[]).append(demand.id)
     overlaps=[{'artifact_id':identifier,'demands':owners,
@@ -164,7 +176,7 @@ def allocate(inventory, campaign, names,bootstrap_plans=None):
               for identifier,owners in claims.items() if len(owners)>1]
     conflicts=[r for r in overlaps if r['conflicting_pairs']]
     if campaign.allocation=='priority' and conflicts:raise RuntimeError('Allocation invariant violated')
-    listed_names={name for d in campaign.demands for name in
+    listed_names={name for d in campaign.demands if d.id not in skipped for name in
                   d.profile.data.get('character_aliases',[d.profile.data['character']])}
     transfers=[]
     for row in rows:
@@ -173,9 +185,12 @@ def allocate(inventory, campaign, names,bootstrap_plans=None):
             if item['equipped'] and item['equipped'] not in own:
                 transfers.append({'artifact_id':item['id'],'name':item['name'],'from_character':item['equipped'],
                                   'to_demand':row['id'],'outside_list':item['equipped'] not in listed_names})
-    return {'equipment':campaign.equipment,'allocation':campaign.allocation,'demands':rows,
+    result={'equipment':campaign.equipment,'allocation':campaign.allocation,'demands':rows,
             'shared_items':overlaps,'conflicts':conflicts,'claims':claims,'transfers':transfers,
             'scenarios':campaign.scenarios,'scenario_names':campaign.scenario_names}
+    if equip_only:
+        result['skipped']=skipped
+    return result
 
 
 def plan(inventory, campaign, names,cache=None,bootstrap_plans=None):

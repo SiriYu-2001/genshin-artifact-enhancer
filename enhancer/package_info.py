@@ -19,6 +19,9 @@ def verify_package(root):
     required=['ArtifactWorkbench.exe','bin/goodscanner/workbench_goodscanner.exe','bin/onnxruntime.dll',
               'bin/goodscanner/VCRUNTIME140.dll','bin/goodscanner/MSVCP140.dll',
               'data/goodscanner-mappings.json','web/index.html','web/app.js','web/inventory.js']
+    if manifest.get('gg_capture'):
+        from .gg_capture import BINARIES,DATA_FILE
+        required.extend('bin/ggcapture/'+name for name in (*BINARIES,DATA_FILE))
     missing=[name for name in required if name not in files]
     broken=[]
     for name,digest in files.items():

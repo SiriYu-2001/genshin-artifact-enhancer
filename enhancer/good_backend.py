@@ -1,5 +1,6 @@
 """Owned GOODScanner backend: scanning, equipment and bounded enhancement."""
 from datetime import datetime
+from functools import lru_cache
 import ctypes
 import hashlib
 import json
@@ -15,6 +16,7 @@ from urllib.parse import urlparse
 import requests
 
 from .navigation import ROOT
+from .game_geometry import supported_client
 from .job_control import stop_requested
 from .batch import save
 
@@ -76,6 +78,7 @@ def explain_failure(details):
         ('Stage observation unreadable','阶段放入后的画面在限定时间内无法完整识别，未点击强化；失败画面已保存。'),
         ('Unresolved enhancement confirmation','本次强化的结果还未确认。请保持该圣遗物的强化页，点击“核对上次结果”；程序不会重发确认。'),
         ('Entry navigation blocked by unconfirmed enhancement','先核对上次强化结果。若需要读回游戏，请停在原目标的强化页；核对前不会自动返回或换页。'),
+        ('Entry protected confirmation or material tray','检测到确认弹窗、重塑选择或未核实为空的材料栏。请手动处理当前页面后再开始。'),
         ('Entry filter panel is open','当前停在圣遗物筛选面板。请先关闭面板，确认返回圣遗物网格，再继续任务。'),
         ('Entry page unverified','未能确认游戏入口或切页结果，已停止导航。请先关闭游戏弹窗，扫描或强化切到“背包 → 圣遗物”，换装切到角色页或大世界。失败目录保留了入口画面。'),
         ('Game window activation failed','无法把原神切到前台。请点击游戏窗口，再继续任务。'),
@@ -259,9 +262,13 @@ class GoodClient:
     def run(self,path,payload,directory,stage,timeout=1200,progress_context=None):
         window=self.request('GET','/workbench').get('window',{})
         if not window.get('found'):raise RuntimeError('未找到唯一的原神窗口。请先打开游戏；导入 JSON 和计算配装不需要打开游戏。')
-        if (window.get('width'),window.get('height'))!=(1920,1080):
-            raise RuntimeError(f"自动操作需要 1920×1080，当前游戏窗口为 {window.get('width')}×{window.get('height')}。请调整游戏分辨率后重试。")
-        if stage in ('open','scan','preflight'):print(json.dumps({'phase':'preflight','message':'已确认 1920×1080 游戏窗口，接下来自动切到游戏'},ensure_ascii=False),flush=True)
+        width, height = window.get('width'), window.get('height')
+        if not supported_client(width, height):
+            raise RuntimeError(f"自动操作需要 16:9 游戏客户区，当前为 {width}×{height}。请调整游戏分辨率后重试。")
+        if window.get('supported') is False:
+            raise RuntimeError(f"当前控制器不支持 {width}×{height}，请使用同一版本的完整工坊。")
+        if stage in ('open','scan','preflight','reshape_open'):
+            print(json.dumps({'phase':'preflight','message':f'已确认 {width}×{height} 游戏窗口，接下来自动切到游戏'},ensure_ascii=False),flush=True)
         directory=Path(directory);directory.mkdir(parents=True,exist_ok=True)
         intent={'stage':stage,'payload':payload,'state':'submitting','started':time.time()}
         save(directory/'request.json',intent)
@@ -286,6 +293,8 @@ class GoodClient:
         while time.monotonic()<deadline:
             if stop_requested(self.root):raise RuntimeError('已请求中断；未确认操作保留，不自动重发')
             blocked=read(Path(self.state['directory'])/'failures'/f'input-{identifier}.json',{})
+            if blocked.get('jobId') == identifier and blocked.get('reason') == 'game_geometry_changed':
+                raise RuntimeError('游戏窗口位置或分辨率发生变化，已停止输入。请保持窗口稳定，核对当前进度后继续。')
             if blocked.get('jobId')==identifier and blocked.get('reason')=='game_focus_lost':
                 raise RuntimeError('原神已失去前台焦点，已停止鼠标键盘输入。请切回游戏：扫描或强化从“背包 → 圣遗物”开始，换装可从“角色 → 圣遗物”开始。未确认的消耗不会重复执行。')
             state=self.request('GET','/status')
@@ -414,11 +423,6 @@ def scan_inventory(scope='all'):
     save(directory/'validation.json',summary)
     if not summary['can_import']:raise RuntimeError(f"GOODScanner 数据校验未通过：{summary['error_count']} 件；详见本轮 validation.json")
     if summary['unknown_kind']:raise RuntimeError('GOODScanner 导出缺少定制标记，不能将不完整元数据当成新扫描')
-    for row in rows:
-        # These are a roll solver's chosen explanation, not observed history.
-        # Our Dust evaluator must retain all feasible histories from displayed values.
-        row['computed_roll_hints']=row.get('import_metadata',{})
-        row['import_metadata']={}
     save(directory/'enhancer-artifacts.json',rows)
     save(directory/'scan-count.json',{'requested':len(rows),'source':'goodscanner','game_scan_verified':scope=='all','scope':'five_star','scan_scope':scope,
                                      'inventory_total':audit['expected'],'visited':audit['visited'],'skipped_lower_rarity':audit['skipped_lower_rarity']})
@@ -433,23 +437,46 @@ def validate_scan_audit(audit,identifier,count,scope='all'):
     endings=('Exhausted','EmptyCell','UnchangedPage') if scope=='current' else ('Exhausted',)
     scoped=audit.get('scope')=='observed_filter_results' and audit.get('account_complete') is False
     valid=valid and audit.get('jobId')==identifier and audit.get('complete') is True and audit.get('termination') in endings
-    valid=valid and (scoped if scope=='current' else audit.get('scope') in (None,'full_inventory'))
+    if scope == 'current':
+        valid = valid and scoped
+    elif scope == 'all':
+        # Legacy receipts predate these fields. When present, all full-scan
+        # claims must agree, even if the five-star subtotal is self-consistent.
+        header = audit.get('inventory_header_count', audit.get('expected'))
+        valid = (valid and audit.get('scope') in (None, 'full_inventory')
+                 and audit.get('account_complete', True) is True
+                 and type(header) is int and header == audit['expected'])
+    else:
+        valid = False
     valid=valid and audit['expected']==audit['visited']==audit['five_star']+audit['skipped_lower_rarity']
     valid=valid and audit['five_star']==audit['accepted']==count and not any(audit[k] for k in ('unknown_rarity','missed','skipped_positions'))
     if not valid:raise RuntimeError('GOODScanner 缺少完整遍历凭据或数量不符；本轮库存不会发布为完整扫描')
 
 
+@lru_cache(maxsize=1)
+def _mapping_index(path):
+    # This bundled file is immutable during a worker's lifetime. Identity checks
+    # visit the whole inventory, often thousands of times per target.
+    mapping = read(path, {})
+    sets = {}
+    for row in mapping.get('artifactSets', []):
+        name = row.get('n', {}).get('zh')
+        if name:
+            sets.setdefault(name, []).append(row['id'])
+    return sets, mapping.get('characters', [])
+
+
 def set_key_to_good(key):
     from .sets import SET_LABELS
-    mapping=read(ROOT/'data/goodscanner-mappings.json',{})
-    found=[r['id'] for r in mapping.get('artifactSets',[]) if r.get('n',{}).get('zh')==SET_LABELS.get(key)]
+    sets, _ = _mapping_index(ROOT/'data/goodscanner-mappings.json')
+    found = sets.get(SET_LABELS.get(key), ())
     if len(found)!=1:raise ValueError('GOODScanner 套装映射不明确：'+key)
     return found[0]
 
 
 def character_key(aliases):
-    mapping=read(ROOT/'data/goodscanner-mappings.json',{})
-    found={r['id'] for r in mapping.get('characters',[]) if r.get('n',{}).get('zh') in aliases}
+    _, characters = _mapping_index(ROOT/'data/goodscanner-mappings.json')
+    found={r['id'] for r in characters if r.get('n',{}).get('zh') in aliases}
     if len(found)!=1:raise ValueError('GOODScanner 无法唯一定位角色，请补充游戏中的正式角色名')
     return next(iter(found))
 

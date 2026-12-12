@@ -1,0 +1,566 @@
+{
+  "version": 1,
+  "mode": "multi",
+  "name": "示例 · 12 项圣遗物培养方案",
+  "equipment": "borrow",
+  "allocation": "priority",
+  "auto_equip_after": false,
+  "scenarios": null,
+  "demands": [
+    {
+      "id": "example-01",
+      "profile": {
+        "character": "木偶",
+        "set_key": "DisenchantmentInDeepShadow",
+        "set_requirement": 4,
+        "main_stats": {
+          "circlet": [
+            "critDMG_"
+          ],
+          "flower": [
+            "hp"
+          ],
+          "goblet": [
+            "atk_"
+          ],
+          "plume": [
+            "atk"
+          ],
+          "sands": [
+            "atk_"
+          ]
+        },
+        "weights": {
+          "atk": 0.25,
+          "atk_": 0.75,
+          "critDMG_": 1,
+          "critRate_": 1,
+          "def": 0,
+          "def_": 0,
+          "eleMas": 0.5,
+          "enerRech_": 0,
+          "hp": 0,
+          "hp_": 0
+        },
+        "threshold": 0.05,
+        "artifact_energy_recharge_min": 0,
+        "artifact_crit_rate_min": 39.8,
+        "artifact_crit_rate_cap": 44.8,
+        "name": "木偶 · 影中沉凝的幻灭",
+        "character_aliases": [
+          "木偶",
+          "桑多涅"
+        ]
+      }
+    },
+    {
+      "id": "example-02",
+      "profile": {
+        "character": "奥黛塔",
+        "set_key": "DisenchantmentInDeepShadow",
+        "set_requirement": 4,
+        "main_stats": {
+          "circlet": [
+            "critDMG_"
+          ],
+          "flower": [
+            "hp"
+          ],
+          "goblet": [
+            "atk_"
+          ],
+          "plume": [
+            "atk"
+          ],
+          "sands": [
+            "atk_"
+          ]
+        },
+        "weights": {
+          "atk": 0.25,
+          "atk_": 0.75,
+          "critDMG_": 1,
+          "critRate_": 1,
+          "def": 0,
+          "def_": 0,
+          "eleMas": 0.5,
+          "enerRech_": 0,
+          "hp": 0,
+          "hp_": 0
+        },
+        "threshold": 0.05,
+        "artifact_energy_recharge_min": 0,
+        "artifact_crit_rate_min": 0,
+        "artifact_crit_rate_cap": 30.9,
+        "name": "奥黛塔 · 影中沉凝的幻灭",
+        "character_aliases": [
+          "奥黛塔"
+        ]
+      }
+    },
+    {
+      "id": "example-03",
+      "profile": {
+        "character": "玛薇卡",
+        "set_key": "ObsidianCodex",
+        "set_requirement": 4,
+        "main_stats": {
+          "circlet": [
+            "critDMG_"
+          ],
+          "flower": [
+            "hp"
+          ],
+          "goblet": [
+            "pyro_dmg_"
+          ],
+          "plume": [
+            "atk"
+          ],
+          "sands": [
+            "atk_",
+            "eleMas"
+          ]
+        },
+        "weights": {
+          "atk": 0.16,
+          "atk_": 0.5,
+          "critDMG_": 1,
+          "critRate_": 1,
+          "def": 0,
+          "def_": 0,
+          "eleMas": 0.5,
+          "enerRech_": 0,
+          "hp": 0,
+          "hp_": 0
+        },
+        "threshold": 0.05,
+        "artifact_energy_recharge_min": 0,
+        "artifact_crit_rate_min": 0,
+        "artifact_crit_rate_cap": 44,
+        "name": "玛薇卡 · 黑曜秘典",
+        "character_aliases": [
+          "玛薇卡"
+        ]
+      }
+    },
+    {
+      "id": "example-04",
+      "profile": {
+        "character": "兹白",
+        "set_key": "RealmMirrorNight",
+        "set_requirement": 4,
+        "main_stats": {
+          "circlet": [
+            "critDMG_",
+            "critRate_"
+          ],
+          "flower": [
+            "hp"
+          ],
+          "goblet": [
+            "def_"
+          ],
+          "plume": [
+            "atk"
+          ],
+          "sands": [
+            "def_"
+          ]
+        },
+        "weights": {
+          "atk": 0,
+          "atk_": 0,
+          "critDMG_": 1,
+          "critRate_": 1,
+          "def": 0.3,
+          "def_": 0.9,
+          "eleMas": 0.4,
+          "enerRech_": 0,
+          "hp": 0,
+          "hp_": 0
+        },
+        "threshold": 0.05,
+        "artifact_energy_recharge_min": 0,
+        "artifact_crit_rate_min": 0,
+        "artifact_crit_rate_cap": 55,
+        "name": "兹白 · 穹境示现之夜",
+        "character_aliases": [
+          "兹白"
+        ]
+      }
+    },
+    {
+      "id": "example-05",
+      "profile": {
+        "character": "哥伦比娅",
+        "set_key": "AubadeOfMorningstarAndMoon",
+        "set_requirement": 4,
+        "main_stats": {
+          "circlet": [
+            "critDMG_"
+          ],
+          "flower": [
+            "hp"
+          ],
+          "goblet": [
+            "hp_"
+          ],
+          "plume": [
+            "atk"
+          ],
+          "sands": [
+            "hp_",
+            "enerRech_"
+          ]
+        },
+        "weights": {
+          "atk": 0,
+          "atk_": 0,
+          "critDMG_": 1,
+          "critRate_": 1,
+          "def": 0,
+          "def_": 0,
+          "eleMas": 0.4,
+          "enerRech_": 0,
+          "hp": 0.33,
+          "hp_": 1
+        },
+        "threshold": 0.05,
+        "artifact_energy_recharge_min": 50,
+        "artifact_crit_rate_min": 0,
+        "artifact_crit_rate_cap": 14,
+        "name": "哥伦比娅 · 晨星与月的晓歌",
+        "character_aliases": [
+          "哥伦比娅",
+          "少女"
+        ]
+      }
+    },
+    {
+      "id": "example-06",
+      "profile": {
+        "character": "莉奈娅",
+        "set_key": "AubadeOfMorningstarAndMoon",
+        "set_requirement": 4,
+        "main_stats": {
+          "circlet": [
+            "critDMG_",
+            "critRate_"
+          ],
+          "flower": [
+            "hp"
+          ],
+          "goblet": [
+            "def_"
+          ],
+          "plume": [
+            "atk"
+          ],
+          "sands": [
+            "def_"
+          ]
+        },
+        "weights": {
+          "atk": 0,
+          "atk_": 0,
+          "critDMG_": 1,
+          "critRate_": 1,
+          "def": 0.3,
+          "def_": 0.9,
+          "eleMas": 0.4,
+          "enerRech_": 0,
+          "hp": 0,
+          "hp_": 0
+        },
+        "threshold": 0.05,
+        "artifact_energy_recharge_min": 0,
+        "artifact_crit_rate_min": 55,
+        "artifact_crit_rate_cap": 65.8,
+        "name": "莉奈娅 · 晨星与月的晓歌",
+        "character_aliases": [
+          "莉奈娅"
+        ]
+      }
+    },
+    {
+      "id": "example-07",
+      "profile": {
+        "character": "哥伦比娅",
+        "set_key": "SpinMoonSerenade",
+        "set_requirement": 4,
+        "main_stats": {
+          "circlet": [
+            "critDMG_"
+          ],
+          "flower": [
+            "hp"
+          ],
+          "goblet": [
+            "hp_"
+          ],
+          "plume": [
+            "atk"
+          ],
+          "sands": [
+            "hp_"
+          ]
+        },
+        "weights": {
+          "atk": 0,
+          "atk_": 0,
+          "critDMG_": 1,
+          "critRate_": 1,
+          "def": 0,
+          "def_": 0,
+          "eleMas": 0.4,
+          "enerRech_": 0,
+          "hp": 0.33,
+          "hp_": 1
+        },
+        "threshold": 0.2,
+        "artifact_energy_recharge_min": 50,
+        "artifact_crit_rate_min": 0,
+        "artifact_crit_rate_cap": 14,
+        "name": "哥伦比娅 · 纺月的夜歌",
+        "character_aliases": [
+          "哥伦比娅",
+          "少女"
+        ]
+      }
+    },
+    {
+      "id": "example-08",
+      "profile": {
+        "character": "尼可",
+        "set_key": "HeavensGift",
+        "set_requirement": 4,
+        "main_stats": {
+          "circlet": [
+            "atk_"
+          ],
+          "flower": [
+            "hp"
+          ],
+          "goblet": [
+            "atk_"
+          ],
+          "plume": [
+            "atk"
+          ],
+          "sands": [
+            "atk_"
+          ]
+        },
+        "weights": {
+          "atk": 0.33,
+          "atk_": 1,
+          "critDMG_": 0,
+          "critRate_": 0,
+          "def": 0,
+          "def_": 0,
+          "eleMas": 0,
+          "enerRech_": 0.25,
+          "hp": 0,
+          "hp_": 0
+        },
+        "threshold": 0.5,
+        "artifact_energy_recharge_min": 0,
+        "artifact_crit_rate_min": 0,
+        "artifact_crit_rate_cap": 95,
+        "name": "尼可 · 天之美赐",
+        "character_aliases": [
+          "尼可"
+        ]
+      }
+    },
+    {
+      "id": "example-09",
+      "profile": {
+        "character": "丝柯克",
+        "set_key": "FinaleOfTheDeepGalleries",
+        "set_requirement": 4,
+        "main_stats": {
+          "circlet": [
+            "critDMG_",
+            "critRate_"
+          ],
+          "flower": [
+            "hp"
+          ],
+          "goblet": [
+            "atk_",
+            "cryo_dmg_"
+          ],
+          "plume": [
+            "atk"
+          ],
+          "sands": [
+            "atk_"
+          ]
+        },
+        "weights": {
+          "atk": 0.33,
+          "atk_": 1,
+          "critDMG_": 1,
+          "critRate_": 1,
+          "def": 0,
+          "def_": 0,
+          "eleMas": 0,
+          "enerRech_": 0,
+          "hp": 0,
+          "hp_": 0
+        },
+        "threshold": 0.05,
+        "artifact_energy_recharge_min": 0,
+        "artifact_crit_rate_min": 0,
+        "artifact_crit_rate_cap": 64,
+        "name": "丝柯克 · 深廊终曲",
+        "character_aliases": [
+          "丝柯克"
+        ]
+      }
+    },
+    {
+      "id": "example-10",
+      "profile": {
+        "character": "瓦雷莎",
+        "set_key": "LongNightsOath",
+        "set_requirement": 4,
+        "main_stats": {
+          "circlet": [
+            "critDMG_",
+            "critRate_"
+          ],
+          "flower": [
+            "hp"
+          ],
+          "goblet": [
+            "atk_",
+            "electro_dmg_"
+          ],
+          "plume": [
+            "atk"
+          ],
+          "sands": [
+            "atk_"
+          ]
+        },
+        "weights": {
+          "atk": 0.25,
+          "atk_": 0.75,
+          "critDMG_": 1,
+          "critRate_": 1,
+          "def": 0,
+          "def_": 0,
+          "eleMas": 0,
+          "enerRech_": 0.5,
+          "hp": 0,
+          "hp_": 0
+        },
+        "threshold": 0.05,
+        "artifact_energy_recharge_min": 0,
+        "artifact_crit_rate_min": 22.4,
+        "artifact_crit_rate_cap": 42.4,
+        "name": "瓦雷莎 · 长夜之誓",
+        "character_aliases": [
+          "瓦雷莎"
+        ]
+      }
+    },
+    {
+      "id": "example-11",
+      "profile": {
+        "character": "伊涅芙",
+        "set_key": "SpinMoonSerenade",
+        "set_requirement": 4,
+        "main_stats": {
+          "circlet": [
+            "critDMG_",
+            "critRate_"
+          ],
+          "flower": [
+            "hp"
+          ],
+          "goblet": [
+            "atk_"
+          ],
+          "plume": [
+            "atk"
+          ],
+          "sands": [
+            "atk_"
+          ]
+        },
+        "weights": {
+          "atk": 0.33,
+          "atk_": 1,
+          "critDMG_": 1,
+          "critRate_": 1,
+          "def": 0,
+          "def_": 0,
+          "eleMas": 0.5,
+          "enerRech_": 0,
+          "hp": 0,
+          "hp_": 0
+        },
+        "threshold": 0.2,
+        "artifact_energy_recharge_min": 30,
+        "artifact_crit_rate_min": 0,
+        "artifact_crit_rate_cap": 39,
+        "name": "伊涅芙 · 纺月的夜歌",
+        "character_aliases": [
+          "伊涅芙"
+        ]
+      }
+    },
+    {
+      "id": "example-12",
+      "profile": {
+        "character": "芙宁娜",
+        "set_key": "TenacityOfTheMillelith",
+        "set_requirement": 4,
+        "main_stats": {
+          "circlet": [
+            "critDMG_",
+            "critRate_"
+          ],
+          "flower": [
+            "hp"
+          ],
+          "goblet": [
+            "hp_",
+            "hydro_dmg_"
+          ],
+          "plume": [
+            "atk"
+          ],
+          "sands": [
+            "hp_",
+            "enerRech_"
+          ]
+        },
+        "weights": {
+          "atk": 0,
+          "atk_": 0,
+          "critDMG_": 1,
+          "critRate_": 1,
+          "def": 0,
+          "def_": 0,
+          "eleMas": 0,
+          "enerRech_": 0.67,
+          "hp": 0.33,
+          "hp_": 1
+        },
+        "threshold": 0.05,
+        "artifact_energy_recharge_min": 0,
+        "artifact_crit_rate_min": 0,
+        "artifact_crit_rate_cap": 75.8,
+        "name": "芙宁娜 · 千岩牢固",
+        "character_aliases": [
+          "芙宁娜"
+        ]
+      }
+    }
+  ]
+}

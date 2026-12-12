@@ -1,7 +1,9 @@
 import {createInventoryUI} from './inventory.js';
+import {installPickers} from './picker.js';
+import {installUpdateCheck} from './updates.js';
+import {choiceName,reportCaption,resultHeading,usageName,loadoutCaption} from './target-labels.js';
 import {storageUI} from './storage.js';
 import {createDustUI} from './dust.js';
-import {forecastForm,forecastHTML} from './longterm.js';
 const STAT={critRate_:'暴击率',critDMG_:'暴击伤害',atk_:'百分比攻击',atk:'固定攻击',enerRech_:'元素充能',eleMas:'元素精通',hp_:'百分比生命',hp:'固定生命',def_:'百分比防御',def:'固定防御',heal_:'治疗加成',physical_dmg_:'物伤',pyro_dmg_:'火伤',hydro_dmg_:'水伤',cryo_dmg_:'冰伤',electro_dmg_:'雷伤',anemo_dmg_:'风伤',geo_dmg_:'岩伤',dendro_dmg_:'草伤'};
 const SLOT={flower:'花',plume:'羽',sands:'沙',goblet:'杯',circlet:'冠'};
 const WEIGHTS=['critRate_','critDMG_','atk_','atk','enerRech_','eleMas','hp_','hp','def_','def'];
@@ -10,16 +12,45 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const copy=x=>JSON.parse(JSON.stringify(x));
 let catalog,token,draft,active=0,configId=null,latestResult=null,busy=false,dragId=null,toastTimer,renderStamp='';
 let autosaveTimer,draftSequence=Date.now(),draftClient,contextTime=0;
-let lastElixir=null,activeElixirJob=null,dustUI=null,renderForecast=null,lastEmergencyAt=0;
+let lastElixir=null,activeElixirJob=null,dustUI=null,lastEmergencyAt=0;
 let storagePanel=null,inventoryPanel=null,selectedPreset=null,storageInstance='default';
 const cacheKey=name=>`artifact-workbench-${storageInstance}-${name}-v2`;
+
+// The order matches rows of twelve in the bundled character atlas.
+const PORTRAITS = [
+  '刻晴', '爱可菲', '瓦雷莎', '梦见月瑞希', '茜特菈莉', '玛薇卡', '恰斯卡', '希诺宁', '玛拉妮', '基尼奇', '艾梅莉埃', '克洛琳德',
+  '希格雯', '阿蕾奇诺', '千织', '闲云', '娜维娅', '芙宁娜', '那维莱特', '莱欧斯利', '林尼', '白术', '迪希雅', '艾尔海森',
+  '流浪者', '纳西妲', '赛诺', '妮露', '提纳里', '夜兰', '神里绫人', '八重神子', '申鹤', '荒泷一斗', '埃洛伊', '珊瑚宫心海',
+  '雷电将军', '宵宫', '神里绫华', '枫原万叶', '优菈', '胡桃', '魈', '阿贝多', '甘雨', '达达利亚', '钟离', '莫娜',
+  '七七', '可莉', '温迪', '迪卢克', '琴', '伊法', '伊安珊', '蓝砚', '欧洛伦', '卡齐娜', '赛索斯', '嘉明',
+  '夏沃蕾', '夏洛蒂', '菲米尼', '琳妮特', '绮良良', '卡维', '米卡', '瑶瑶', '珐露珊', '莱依拉', '坎蒂丝', '多莉',
+  '柯莱', '鹿野院平藏', '久岐忍', '云堇', '五郎', '托马', '九条裟罗', '早柚', '烟绯', '罗莎莉亚', '辛焱', '迪奥娜',
+  '砂糖', '重云', '诺艾尔', '班尼特', '菲谢尔', '凝光', '行秋', '北斗', '香菱', '安柏', '雷泽', '凯亚',
+  '芭芭拉', '丽莎', '丝柯克', '塔利雅', '伊涅芙', '菈乌玛', '爱诺', '菲林斯', '奈芙尔', '杜林', '雅珂达', '哥伦比娅',
+  '兹白', '叶洛亚', '法尔伽', '莉奈娅', '尼可', '洛恩', '布伦妮', '桑多涅', '奥黛塔', '阿罗夏',
+];
+function portrait(character, aliases=[]) {
+  const names = [character, ...(Array.isArray(aliases) ? aliases : [])];
+  if (character === '木偶') names.push('桑多涅');
+  if (character === '少女') names.push('哥伦比娅');
+  const index = names.map(name => PORTRAITS.indexOf(name)).find(i => i >= 0);
+  if (index === undefined) return '<span class="portrait anonymous" aria-hidden="true">✦</span>';
+  const left = (index % 12) * 100 / 11;
+  const top = Math.floor(index / 12) * 100 / 9;
+  return `<span class="portrait" style="background-position:${left}% ${top}%" aria-hidden="true"></span>`;
+}
+
+function renderIdentity(p) {
+  $('editor-portrait').innerHTML = portrait(p.character,p.character_aliases);
+  $('editor-kicker').textContent = draft.mode === 'multi' ? '优先级 '+(active+1) : '培养目标';
+  $('editor-title').textContent = p.character || '培养需求';
+}
 
 function elixirOptions(){return draft.elixir??=( {budget:4,remaining_by_set:{},minimum_gain:0,objective:'expected_gain',respect_priority:true} );}
 function renderElixirForm(){
   if(!draft||!catalog)return;
-  renderForecast?.();
   const e=elixirOptions(),p=profile(),entries=draft.mode==='single'?[draft.demands[active]]:draft.demands;
-  $('elixir-target').innerHTML=entries.map(d=>`<option value="${esc(d.id)}">${esc(d.profile.character)} · ${esc(d.profile.name)}</option>`).join('');
+  $('elixir-target').innerHTML=entries.map(d=>`<option value="${esc(d.id)}">${esc(choiceName(d,entries,catalog.sets))}</option>`).join('');
   $('elixir-target').value=draft.demands[active].id;
   $('elixir-snapshot').innerHTML=$('snapshot').innerHTML;$('elixir-snapshot').value=$('snapshot').value;
   $('elixir-snapshot-note').textContent=$('snapshot-note').textContent;
@@ -27,7 +58,12 @@ function renderElixirForm(){
   const advanced=document.querySelector('[data-advanced=elixir]');if(advanced&&(p.resource_target_score!=null||e.compare_dust||e.minimum_gain>0||!e.respect_priority))advanced.open=true;
   $('elixir-budget').value=e.budget;$('elixir-quota').value=e.remaining_by_set[p.set_key]??2;
   $('elixir-minimum').value=e.minimum_gain;$('elixir-objective').value=e.objective;$('elixir-priority').checked=e.respect_priority;
-  $('elixir-profile-note').textContent=`${catalog.sets[p.set_key]||p.set_key} · 4+1 · 暴击率计分上限 ${p.artifact_crit_rate_cap}% · ${draft.equipment==='borrow'?'允许借用':'不借用其他角色装备'}。评分和主属性沿用培养配置。`;
+  const paired=p.set_requirement==='2+2';
+  $('elixir-quota').disabled=paired;
+  $('elixir-calculate').disabled=busy||paired;
+  $('elixir-results').hidden=paired;
+  $('elixir-export').disabled=paired||!lastElixir;
+  $('elixir-profile-note').textContent=paired?'霜尘规划暂只支持四件套，请选择四件套用途。':`${catalog.sets[p.set_key]||p.set_key} · 四件套 · 暴击率计分上限 ${p.artifact_crit_rate_cap}% · ${draft.equipment==='borrow'?'允许借用':'不借用其他角色装备'}。评分和主属性沿用培养配置。`;
 }
 const ELIXIR_OBJECTIVES={expected_gain:'平均提升优先',probability:'成功概率优先',efficiency:'每个霜收益优先',target_probability:'达标概率优先',target_gain:'目标内收益优先'};
 function elixirActionName(plan){return plan.actions.map(a=>`${SLOT[a.slot]} · ${STAT[a.main]||a.main}（${a.selected.map(k=>STAT[k]||k).join('＋')}）`).join(' / ');}
@@ -42,9 +78,9 @@ export function elixirResultHTML(result,objective='expected_gain'){
   }).join('');
   const details=plans.length?`<details class="panel comparison-panel"><summary>查看候选明细 · ${ELIXIR_OBJECTIVES[objective]}</summary><div class="table-wrap"><table><thead><tr><th>选择</th><th>霜 / 次数</th><th>提升概率</th><th>平均提升</th><th>每霜提升</th><th>计算方式</th><th>达标概率 / 目标内收益</th></tr></thead><tbody>${plans.map(p=>`<tr><td>${esc(elixirActionName(p))}</td><td>${p.cost} / ${p.definitions}</td><td>${range(p.probability_lower,p.probability_upper,2,100)}%</td><td>${range(p.expected_gain_lower,p.expected_gain_upper,4)}</td><td>${(p.expected_gain_lower/p.cost).toFixed(4)}</td><td>${p.method==='enumerated'?'离散枚举':`20万组双件模拟<br><small>平均提升95%半宽 ±${p.metrics.lo.expected_gain_95_halfwidth.toFixed(4)}</small>`}</td><td>${p.target_gain_lower==null?'未设置目标':range(p.target_probability_lower,p.target_probability_upper,1,100)+'%<br>'+range(p.target_gain_lower,p.target_gain_upper)+' 分'}</td></tr>`).join('')}</tbody></table></div></details>`:'';
   const c=result.configuration||{};
-  return `<article class="panel"><h2>${esc(result.character)} · ${esc(result.set_label)}</h2><p class="small muted">${esc(result.demand_name)}${result.snapshot?` · 库存 ${esc(result.snapshot.date)} · ${esc(result.snapshot.label)}`:''}${result.calculated_at?` · 计算于 ${esc(new Date(result.calculated_at*1000).toLocaleString())}`:''}</p><div class="elixir-meta"><span>基准 ${range(...result.baseline,4)} 分</span><span>预算 ${result.options.budget} 个霜</span><span>剩余 ${result.remaining} 次</span><span>最低提升 ${result.options.minimum_gain} 分</span><span>定制四词条 1/3</span><span>保留高优先级装备 ${result.reserved_count} 件</span></div><p class="small muted">目标 ${c.target_score??'未设置'} 分 · 暴击率计分上限 ${c.crit_cap}% · ${c.equipment==='borrow'?'允许借用':'不借用'} · ${c.allocation==='priority'?'按配置优先级与场景':'独立优化当前角色'}。分数单位为平均词条，不是伤害百分比。</p>${result.message?`<p class="warning">${esc(result.message)}</p>`:''}</article><div class="elixir-cards">${cards}</div>${details}${resourceComparisonHTML(result.resource_comparison)}${forecastHTML(result.longterm,STAT,SLOT,"霜")}<details class="panel note-panel"><summary>计算范围与结果说明</summary><p>${esc(result.scope)}</p><p>结果使用本次保存的配置与库存；修改预算、次数或角色规则后请重新计算。做完第一件后，应更新库存再推荐第二件。单次区间来自库存显示取整；双件另有模拟误差，区间不包含所有机制参数的不确定性。</p></details>`;
+  return `<article class="panel"><h2>${esc(result.character)} · ${esc(result.set_label)}</h2><p class="small muted">${esc(reportCaption(result,true))}</p><div class="elixir-meta"><span>基准 ${range(...result.baseline,4)} 分</span><span>预算 ${result.options.budget} 个霜</span><span>剩余 ${result.remaining} 次</span><span>最低提升 ${result.options.minimum_gain} 分</span><span>定制四词条 1/3</span><span>保留高优先级装备 ${result.reserved_count} 件</span></div><p class="small muted">目标 ${c.target_score??'未设置'} 分 · 暴击率计分上限 ${c.crit_cap}% · ${c.equipment==='borrow'?'允许借用':'不借用'} · ${c.allocation==='priority'?'按配置优先级与场景':'独立优化当前角色'}。分数单位为平均词条，不是伤害百分比。</p>${result.message?`<p class="warning">${esc(result.message)}</p>`:''}</article><div class="elixir-cards">${cards}</div>${details}${resourceComparisonHTML(result.resource_comparison)}<details class="panel note-panel"><summary>计算范围与结果说明</summary><p>${esc(result.scope)}</p><p>结果使用本次保存的配置与库存；修改预算、次数或角色规则后请重新计算。做完第一件后，应更新库存再推荐第二件。单次区间来自库存显示取整；双件另有模拟误差，区间不包含所有机制参数的不确定性。</p></details>`;
 }
-function renderElixirResult(result){lastElixir=result;$('elixir-results').className='';$('elixir-results').innerHTML=elixirResultHTML(result,elixirOptions().objective);$('elixir-export').disabled=false;}
+function renderElixirResult(result){lastElixir=result;$('elixir-results').className='';$('elixir-results').innerHTML=elixirResultHTML(result,elixirOptions().objective);$('elixir-export').disabled=profile().set_requirement==='2+2';}
 function resourceComparisonHTML(c){
   if(!c)return '';
   const rows=[...c.elixir.map(a=>({a,resource:'霜',name:elixirActionName(a)})),...c.dust.map(a=>({a,resource:'尘',name:`${a.name} · ${a.selected.map(k=>STAT[k]||k).join('＋')}`}))];
@@ -99,12 +135,18 @@ function validateForm(form){
 function download(data,name){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name.replace(/[\\/:*?"<>|]/g,'_')+'.json';a.click();URL.revokeObjectURL(url);}
 function profile(){return draft.demands[active].profile;}
 function showPage(name){
-  if(!document.getElementById('page-'+name))return;
+  if(!document.getElementById('page-'+name))name='inventory';
+  const switched=!$('page-'+name).classList.contains('active');
   document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));
   document.querySelectorAll('.nav').forEach(n=>{const selected=n.dataset.page===name;n.classList.toggle('active',selected);if(selected)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});
-  const names={inventory:'库存导入',configure:'角色与预设',run:'运行与结果',elixir:'祝圣之霜',dust:'启圣之尘',loadouts:'我的配装',engine:'识别与运行',guide:'使用指南',storage:'数据管理'};
+  const names={inventory:'库存导入',configure:'角色与预设',run:'运行与结果',elixir:'祝圣之霜',dust:'启圣之尘',planning:'长期规划',loadouts:'我的配装',engine:'识别与运行',guide:'使用指南',storage:'数据管理'};
   $('current-page-title').textContent=names[name]||name;
-  if(name==='inventory')inventoryPanel?.render();if(name==='storage')storagePanel?.refresh();if(name==='elixir')renderElixirForm();if(name==='dust')dustUI?.form();
+  document.title=(names[name]||name)+' · 圣遗物工坊';
+  if(switched){
+    document.documentElement.scrollTop=0;
+    document.querySelector('.primary-nav .active')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+  }
+  if(name==='inventory')inventoryPanel?.render();if(name==='storage')storagePanel?.refresh();if(name==='elixir')renderElixirForm();if(name==='dust')dustUI?.form();if(name==='planning')dustUI?.strategy.form();
   window.history.replaceState(null,'','#'+name);
 }
 function makeDemand(p){return {id:'d-'+Math.random().toString(36).slice(2,10),profile:copy(p)};}
@@ -116,10 +158,41 @@ function renderDemands(){
   $('mode-single').classList.toggle('selected',!multi);$('mode-multi').classList.toggle('selected',multi);
   $('mode-single').setAttribute('aria-pressed',String(!multi));$('mode-multi').setAttribute('aria-pressed',String(multi));
   $('mode-description').textContent=multi?'扫描一次，按优先级处理全部需求':'针对一个角色的一套配装';
-  $('demand-list').innerHTML=entries.map(entry=>{const i=draft.demands.indexOf(entry),p=entry.profile;return `<div class="demand-card ${i===active?'active':''}" data-demand="${esc(entry.id)}" draggable="${multi}" tabindex="0" role="button" aria-label="编辑${esc(p.character)}"><div class="demand-top"><span class="rank">${String(i+1).padStart(2,'0')}</span><h3>${esc(p.character||'未命名角色')}</h3></div><p>${esc(catalog.sets[p.set_key]||p.set_key)}</p><div class="demand-bottom"><span>强化 ${Number.isFinite(p.threshold)?+(p.threshold*100).toFixed(6)+'%':'待填写'} · 暴击 ≥${p.artifact_crit_rate_min??0}% / 计分 ${p.artifact_crit_rate_cap}% · 充能 ≥${p.artifact_energy_recharge_min??0}%</span>${multi?`<button class="icon-btn" data-move="-1" title="提高优先级" aria-label="提高优先级">↑</button><button class="icon-btn" data-move="1" title="降低优先级" aria-label="降低优先级">↓</button><button class="icon-btn" data-remove="1" title="删除需求" aria-label="删除需求">×</button>`:''}</div></div>`;}).join('');
+  $('demand-list').innerHTML=entries.map(entry=>{const i=draft.demands.indexOf(entry),p=entry.profile;return `<div class="demand-card ${i===active?'active':''}" data-demand="${esc(entry.id)}" draggable="${multi}" tabindex="0" role="button" aria-label="编辑${esc(p.character)}"><div class="demand-top">${portrait(p.character,p.character_aliases)}<h3>${esc(p.character||'未命名角色')}</h3>${multi?`<span class="rank">${i+1}</span>`:''}</div><p>${esc(p.set_requirement==='2+2'?'2+2 · '+(p.set_pool||[]).map(k=>catalog.sets[k]).join(' / '):catalog.sets[p.set_key]||p.set_key)}</p><div class="demand-bottom"><span>强化 ${Number.isFinite(p.threshold)?+(p.threshold*100).toFixed(6)+'%':'待填写'} · 暴击 ≥${p.artifact_crit_rate_min??0}% / 计分 ${p.artifact_crit_rate_cap}% · 充能 ≥${p.artifact_energy_recharge_min??0}%</span>${multi?`<button class="icon-btn" data-move="-1" title="提高优先级" aria-label="提高优先级">↑</button><button class="icon-btn" data-move="1" title="降低优先级" aria-label="降低优先级">↓</button><button class="icon-btn" data-remove="1" title="删除需求" aria-label="删除需求">×</button>`:''}</div></div>`;}).join('');
+}
+function renderSetChoice() {
+  const p=profile(), pairs=p.set_requirement==='2+2';
+  const selected=pairs&&Array.isArray(p.set_pool)?p.set_pool:[];
+  for(const [id,on] of [['set-four',!pairs],['set-pairs',pairs]]) {
+    $(id).classList.toggle('selected',on);
+    $(id).setAttribute('aria-pressed',String(on));
+  }
+  $('four-field').hidden=pairs;
+  $('set-key').disabled=pairs;
+  $('pairs-field').hidden=!pairs;
+  $('set-search').disabled=!pairs;
+  $('set-search').setCustomValidity(pairs&&selected.length<2?'请至少选择两个不同的套装':'');
+  $('set-count').textContent='已选 '+selected.length+' 套';
+  $('set-chips').innerHTML=selected.map(key=>
+    `<button type="button" class="chip on" data-set-remove="${esc(key)}" aria-label="移除${esc(catalog.sets[key])}">${esc(catalog.sets[key])} <span aria-hidden="true">×</span></button>`).join('');
+  $('set-hint').textContent=pairs?'从所选套装中任选两种，各至少 2 件。第五件不限，也可以穿成 3 件和 2 件。':'同一套装至少 4 件，第五件不限，也可以穿满 5 件。';
+}
+function togglePool(key) {
+  const p=profile();
+  if(p.set_requirement!=='2+2'||!catalog.sets[key])return;
+  p.set_pool=p.set_pool.includes(key)?p.set_pool.filter(x=>x!==key):[...p.set_pool,key];
+  renderSetChoice();changed();renderScenes();
+}
+function setMode(pairs) {
+  const p=profile();
+  p.set_requirement=pairs?'2+2':4;
+  if(pairs&&!Array.isArray(p.set_pool))p.set_pool=p.set_key?[p.set_key]:[];
+  renderSetChoice();changed();renderScenes();
 }
 function renderEditor(){
-  const p=profile();$('editor-kicker').textContent='DEMAND '+String(active+1).padStart(2,'0');$('editor-title').textContent=p.character||'培养需求';
+  const p=profile();renderIdentity(p);
+  $('set-search').value='';
+  renderSetChoice();
   $('character').value=p.character;$('profile-name').value=p.name;$('aliases').value=(p.character_aliases||[]).filter(a=>a!==p.character).join('，');$('set-key').value=p.set_key;
   $('threshold').value=+(p.threshold*100).toFixed(6);$('crit-cap').value=p.artifact_crit_rate_cap;$('crit-min').value=p.artifact_crit_rate_min??0;$('energy-min').value=p.artifact_energy_recharge_min??0;
   $('main-stats').innerHTML=['sands','goblet','circlet'].map(slot=>`<div class="main-card"><strong>${SLOT[slot]}</strong><div class="chips">${catalog.main_options[slot].map(key=>`<button type="button" class="chip ${p.main_stats[slot].includes(key)?'on':''}" data-slot="${slot}" data-stat="${key}" aria-pressed="${p.main_stats[slot].includes(key)}">${esc(STAT[key]||key)}</button>`).join('')}</div></div>`).join('');
@@ -127,7 +200,7 @@ function renderEditor(){
 }
 function renderScenes(){
   $('custom-scenes').checked=draft.scenarios!==null;$('add-scene').hidden=draft.scenarios===null;
-  $('scenes').innerHTML=(draft.scenarios||[]).map((s,i)=>`<div class="scene"><div class="scene-head"><input data-scene-name="${i}" aria-label="场景名称" value="${esc(s.name)}"><button class="icon-btn" data-remove-scene="${i}" aria-label="删除场景">×</button></div><div class="scene-checks">${draft.demands.map(d=>`<label class="check-line"><input type="checkbox" data-scene="${i}" data-id="${d.id}" ${s.demands.includes(d.id)?'checked':''}>${esc(d.profile.character)} · ${esc(d.profile.name)}</label>`).join('')}</div></div>`).join('');
+  $('scenes').innerHTML=(draft.scenarios||[]).map((s,i)=>`<div class="scene"><div class="scene-head"><input data-scene-name="${i}" aria-label="场景名称" value="${esc(s.name)}"><button class="icon-btn" data-remove-scene="${i}" aria-label="删除场景">×</button></div><div class="scene-checks">${draft.demands.map(d=>`<label class="check-line"><input type="checkbox" data-scene="${i}" data-id="${d.id}" ${s.demands.includes(d.id)?'checked':''}>${esc(choiceName(d,draft.demands,catalog.sets))}</label>`).join('')}</div></div>`).join('');
   $('auto-equip-after').checked=!!draft.auto_equip_after;
   $('equip-scene').hidden=!(draft.auto_equip_after&&draft.scenarios?.length>1&&draft.mode==='multi');
   $('equip-scene').innerHTML='<option value="">选择完成后穿戴的场景…</option>'+(draft.scenarios||[]).map((s,i)=>`<option value="${i}">${esc(s.name)}</option>`).join('');
@@ -136,30 +209,39 @@ function renderScenes(){
 function renderDraft(){active=Math.min(active,draft.demands.length-1);$('config-name').value=draft.name;$('equipment').value=draft.equipment;$('allocation').value=draft.allocation;renderDemands();renderEditor();renderScenes();renderElixirForm();}
 function renderPresetOptions(){
   $('template-select').innerHTML='<option value="">选择角色预设…</option><optgroup label="我的预设">'+(catalog.presets||[]).map(p=>`<option value="user:${esc(p.id)}">${esc(p.data.character)} · ${esc(p.data.name)}</option>`).join('')+'</optgroup><optgroup label="内置示例">'+catalog.profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.data.name)}</option>`).join('')+'</optgroup>';
-  $('character-options').innerHTML=(catalog.characters||[]).map(n=>`<option value="${esc(n)}"></option>`).join('');
 }
 function renderCatalog(){
+  const e=catalog.engines||{},bgi=e.backend==='bgi';
+  $('execution-backend').value=e.backend||'goodscanner';$('bgi-root').value=e.bgi_root||'';
+  $('engine-title').textContent=bgi?'BGI 负责识别与游戏操作':'统一执行器：GOODScanner';
+  $('check-backend').textContent=bgi?'检查 BGI 连接':'检查 GOODScanner 连接';
+  $('engine-connection-state').textContent=bgi?'连接状态：'+(e.bgi?.state==='ready'?'已连接':e.bgi?.state==='working'?'作业运行中':'未连接，请在 BGI 调度器运行 ArtifactWorkbenchBGI 配置组一次。'):'原执行后端已启用。';
+  $('engine-limit').hidden=!bgi;
+  $('engine-scan-note').textContent=bgi?'请使用简体中文和 1920×1080 窗口，先在 BGI 运行工坊连接脚本。':'按游戏内筛选读取圣遗物。支持简体中文和 16:9 游戏窗口，含 4K。';
   const snapshot=$('snapshot').value;
-  $('snapshot').innerHTML=catalog.snapshots.length?catalog.snapshots.map(s=>`<option value="${s.id}">${s.date} · ${s.five_star} 件五星${s.source==='import'?' · JSON 导入':s.derived?' · 记录快照':''}</option>`).join(''):'<option value="">请先导入或扫描库存</option>';
+  $('snapshot').innerHTML=catalog.snapshots.length?catalog.snapshots.map(s=>`<option value="${s.id}">${s.date} · ${s.five_star} 件五星${s.engine==='GGScanner'?' · GG 精确导入':s.source==='import'?' · JSON 导入':s.derived?' · 记录快照':''}</option>`).join(''):'<option value="">请先导入或扫描库存</option>';
   if(catalog.snapshots.some(s=>s.id===snapshot))$('snapshot').value=snapshot;
   $('saved-configs').innerHTML='<option value="">打开已保存配置…</option>'+catalog.configs.map(c=>`<option value="${c.id}">${esc(c.name)} · ${c.count}需求</option>`).join('');
   renderLibrary();snapshotNote();renderElixirForm();renderPresetOptions();inventoryPanel?.render();
 }
 function snapshotNote(){const s=catalog.snapshots.find(s=>s.id===$('snapshot').value);$('snapshot-note').textContent=!s?'请先到“库存导入”页选择 JSON 或扫描库存。':s.ownership_stale?'此快照之后有换装记录，装备归属可能过期；不借用模式需重新扫描。':s.source==='import'?`已选 JSON 库存：${s.five_star} 件五星。结果仅针对文件内库存；缺少状态的信息会保留待核验。`:'可用于离线计算。若在任务外变更了库存，请重新导入或扫描。';$('snapshot-note').className='small '+(s?.ownership_stale?'warning':'muted');}
 function renderLibrary(){
-  $('loadout-list').innerHTML=catalog.loadouts.length?catalog.loadouts.map(l=>`<article class="panel loadout-card"><label class="check-line"><input type="checkbox" value="${esc(l.id)}" class="loadout-check">${esc(l.character)}<span class="tag">v${l.revision}</span></label><p class="small muted">${esc(l.name)}</p>${l.items.map(a=>`<div class="loadout-item"><span>${SLOT[a.attributes.slot]}</span><span>${esc(a.name)}</span><small>+${a.attributes.level} · ${STAT[a.attributes.main]||a.attributes.main}</small></div>`).join('')}</article>`).join(''):'<div class="empty-state"><h3>还没有保存配装</h3><p>完成只计算后，点击“保存为本地配装”。</p></div>';
+  $('loadout-list').innerHTML=catalog.loadouts.length?catalog.loadouts.map(l=>`<article class="panel loadout-card"><label class="check-line"><input type="checkbox" value="${esc(l.id)}" class="loadout-check">${portrait(l.character)}${esc(l.character)}<span class="tag">v${l.revision}</span></label><p class="small muted">${esc(loadoutCaption(l,catalog.sets))}</p>${l.items.map(a=>`<div class="loadout-item"><span>${SLOT[a.attributes.slot]}</span><span>${esc(a.name)}</span><small>+${a.attributes.level} · ${STAT[a.attributes.main]||a.attributes.main}</small></div>`).join('')}</article>`).join(''):'<div class="empty-state"><h3>还没有保存配装</h3><p>完成只计算后，点击“保存为本地配装”。</p></div>';
 }
 function itemTable(items){return `<div class="table-wrap"><table><thead><tr><th>部位</th><th>圣遗物</th><th>主属性</th><th>当前装备者（快照）</th></tr></thead><tbody>${items.map(a=>`<tr><td>${SLOT[a.slot]||'—'}</td><td>${esc(a.name||a.id)}${a.substats?`<br><small>${a.substats.map(s=>esc(STAT[s.key]||s.key)+' '+s.value).join(' · ')}</small>`:''}</td><td>${esc(STAT[a.main]||a.main||'—')}</td><td>${esc(a.equipped||'闲置')}</td></tr>`).join('')}</tbody></table></div>`;}
 function renderResults(result){
   if(!result)return;
   latestResult=result;$('download-result').disabled=false;
+  if(result.kind==='gg-import'&&result.status==='completed'){$('results').className='panel';$('results').textContent=`GG 精确导入完成，已保存 ${result.five_star} 件五星圣遗物，其中 ${result.full_roll_history} 件具备完整档位。`;return;}
   if(result.status==='stopped'){$('results').className='panel';$('results').textContent='任务已停止。已完成的记录保留，可回到库存导入或配置页面开始新任务。';return;}
-  if(result.kind==='dust'){dustUI.render(result);$('results').className='panel';$('results').textContent='启圣之尘建议已保存，请在左侧“启圣之尘”页查看。';return;}
-  if(result.kind==='elixir'){renderElixirResult(result);$('results').className='panel';$('results').textContent='祝圣之霜建议已保存，请在左侧“祝圣之霜”页查看。';return;}
+  if(result.kind==='dust'){$('results').className='panel';$('results').textContent='启圣之尘建议已保存，请在“启圣之尘”页查看。';return;}
+  if(['farm-forecast','dust-timing','resource-plan'].includes(result.kind)){$('results').className='panel';$('results').innerHTML='<button class="text-action" data-go="planning" data-plan-link="'+result.kind+'">查看长期规划结果 →</button>';return;}
+  if(result.kind==='elixir'){renderElixirResult(result);$('results').className='panel';$('results').textContent='祝圣之霜建议已保存，请在“祝圣之霜”页查看。';return;}
+  if(result.backend==='BGI'&&result.health){$('results').className='panel';$('results').textContent='BGI 已连接，版本 '+result.health.version+'。本次没有游戏输入。';return;}
   if(result.backend==='GOODScanner'&&result.health){$('results').className='panel';$('results').textContent=`GOODScanner 已连接 · ${result.health.gameAlive?'检测到游戏窗口':'游戏未运行（连接检查仍有效）'} · 本次没有游戏输入。`;return;}
   const rows=result.demands;
   let html='';
-  if(rows){html=rows.map(r=>`<article class="panel result-card"><div class="panel-heading"><div><h2>${esc(r.name||r.character)}</h2><p class="small muted">${esc(r.id)} · ${r.status==='ready'?'完整配装':r.status==='bootstrap'?'建立起始套装':'暂无可行组合'}</p></div><div class="score">${r.score==null?'—':r.score.toFixed(4)} <small>分</small></div></div><div class="result-meta">${r.threshold!=null?`<span>强化阈值 ${+(r.threshold*100).toFixed(6)}%</span>`:""}<span>达标候选 ${r.eligible_count??0}</span>${r.artifact_crit_rate_total!=null?`<span>圣遗物暴击 ${r.artifact_crit_rate_total.toFixed(1)}% / ≥${r.artifact_crit_rate_min??0}%</span>`:""}${r.artifact_energy_recharge_total!=null?`<span>额外充能 ${r.artifact_energy_recharge_total.toFixed(1)}% / ≥${r.artifact_energy_recharge_min??0}%</span>`:""}<span>暂缓候选 ${r.deferred_count??0}</span><span>独立上限 ${r.independent_score?.toFixed(4)??'—'}</span>${r.gain!=null?`<span>变化 ${r.gain>=0?'+':''}${r.gain.toFixed(4)}</span>`:''}</div>${r.bootstrap?`<p class="notice">起始套装预计得分 ${r.bootstrap.expected_score_lower_model.toFixed(3)}；全部下限达标概率估计 ${(r.bootstrap.feasibility_probability_estimate*100).toFixed(1)}%。${r.bootstrap.samples} 次模拟，${r.bootstrap.search_limited?'已达搜索上限，仅为当前找到的最佳方案':'已完成采样目标的组合搜索'}。先培养这套起点，形成满级基准后再使用概率阈值。</p>`:''}${itemTable(r.items||[])}</article>`).join('');
+  if(rows){html=rows.map(r=>`<article class="panel result-card"><div class="panel-heading">${portrait(r.character)}<div><h2>${esc(resultHeading(r,catalog.sets))}</h2><p class="small muted">${esc([r.status==='ready'?'完整配装':r.status==='bootstrap'?'建立起始套装':'暂无可行组合',usageName(r.name,resultHeading(r,catalog.sets))].filter(Boolean).join(' · '))}</p></div><div class="score">${r.score==null?'—':r.score.toFixed(4)} <small>分</small></div></div><div class="result-meta">${r.threshold!=null?`<span>强化阈值 ${+(r.threshold*100).toFixed(6)}%</span>`:""}<span>达标候选 ${r.eligible_count??0}</span>${r.artifact_crit_rate_total!=null?`<span>圣遗物暴击 ${r.artifact_crit_rate_total.toFixed(1)}% / ≥${r.artifact_crit_rate_min??0}%</span>`:""}${r.artifact_energy_recharge_total!=null?`<span>额外充能 ${r.artifact_energy_recharge_total.toFixed(1)}% / ≥${r.artifact_energy_recharge_min??0}%</span>`:""}<span>暂缓候选 ${r.deferred_count??0}</span><span>独立上限 ${r.independent_score?.toFixed(4)??'—'}</span>${r.gain!=null?`<span>变化 ${r.gain>=0?'+':''}${r.gain.toFixed(4)}</span>`:''}</div>${r.bootstrap?`<p class="notice">起始套装预计得分 ${r.bootstrap.expected_score_lower_model.toFixed(3)}；全部下限达标概率估计 ${(r.bootstrap.feasibility_probability_estimate*100).toFixed(1)}%。${r.bootstrap.samples} 次模拟，${r.bootstrap.search_limited?'已达搜索上限，仅为当前找到的最佳方案':'已完成采样目标的组合搜索'}。先培养这套起点，形成满级基准后再使用概率阈值。</p>`:''}${itemTable(r.items||[])}</article>`).join('');
     if(result.transfers?.length)html+=`<div class="panel"><h3>让装关系</h3>${result.transfers.map(t=>`<p class="small">${esc(t.from_character)}${t.outside_list?'（名单外）':''} → ${esc(t.to_demand)}：${esc(t.name)}</p>`).join('')}</div>`;
     if(result.conflicts?.length)html+=`<p class="warning">${result.conflicts.length} 件装备存在同时使用冲突。</p>`;
   }else if(result.scores){html=`<article class="panel"><h2>强化前后</h2><div class="table-wrap"><table class="score-table"><thead><tr><th>模式</th><th>起点</th><th>当前</th><th>提升</th></tr></thead><tbody>${Object.entries(result.scores).map(([k,s])=>`<tr><td>${k==='borrow'?'允许借用':'不借用'}</td><td>${s.before?.toFixed(4)??'—'}</td><td>${s.after?.toFixed(4)??'—'}</td><td>${s.gain?.toFixed(4)??'—'}</td></tr>`).join('')}</tbody></table></div><p class="small muted">达标候选 ${result.remaining_count??0} · 暂缓候选 ${result.deferred_count??0} · 强化确认 ${result.confirmations??0} 次</p></article>`;
@@ -170,25 +252,30 @@ function renderResults(result){
   if(result.equipment?.length)html+=result.equipment.map(r=>`<article class="panel result-card"><h2>${esc(r.character)} · 穿戴核验</h2><p class="small muted">已核验 ${r.verified_slots}/5 部位 · 实际变更 ${r.changed} 件</p>${r.items.map(a=>`<p class="small">${SLOT[a.slot]} · ${esc(a.name)} · ${a.status==='equipped'?'已穿戴':'原本正确'}</p>`).join('')}</article>`).join('');
   if(html){$('results').className='';$('results').innerHTML=(result.snapshot?.ownership_stale?'<div class="panel note-panel"><p class="warning">这是历史快照计算结果。快照之后发生过换装，表中的装备者与让装关系可能已变化；不借用规划需要新的归属数据。</p></div>':'')+html;}
 }
-function detailFromLogs(logs){for(let i=logs.length-1;i>=0;i--){try{const x=JSON.parse(logs[i]);if(x.message)return x.message;if(x.phase==='good_enhancement'&&x.stage==='open'&&x.target_set)return `正在定位${x.off_piece?'散件候选':'目标圣遗物'}：${x.target_set} · ${x.target_name||''}。${x.off_piece?'这件可来自其他套装，最终配装仍须满足目标套装约束。':''}`;if(x.phase==='good_enhancement')return ({open:'正在定位并核实圣遗物…',step:'正在阶段放入并核验素材…',reconcile:'正在核对上次强化结果…',leave:'正在保存结果并返回背包…'}[x.stage]||'正在核实游戏画面…');if(x.phase==='dust')return `启圣之尘：已分析 ${x.done}/${x.total} 件，不操作游戏。`;if(x.phase==='elixir')return `祝圣之霜：已枚举 ${x.done}/${x.total} 种选择，不操作游戏。`;if(x.phase==='elixir_pairs')return '正在比较两次定制的固定候选方案，不操作游戏。';if(x.level!==undefined&&x.probability_before!==undefined)return x.probability_before==null?`正在建立起始套装：当前 +${x.level}。`:`当前 +${x.level}，上一步提升概率 ${(x.probability_before*100).toFixed(2)}%。`;if(x.eligible!==undefined)return `库存重算：${x.eligible} 件候选达到概率阈值。`;if(x.phase==='equipping_final_builds')return '强化已结束，正在按优先级穿戴最终配装。';if(x.stopped)return '单件决策已结束，正在更新库存并重算下一件。';if(x.phase==='planning')return `正在为 ${x.demands} 个需求计算配装与强化概率，本阶段不操作游戏。`;if(x.phase==='scanning')return x.scope==='current'?`正在扫描当前筛选：已检查 ${x.completed??0} 件，总数将在到达列表末尾后确定。`:x.backend==='GOODScanner'?`GOODScanner 正在扫描全库：${x.completed??0} / ${x.total||'读取中'}。`:'正在扫描库存…';if(x.phase==='good_equipment')return `GOODScanner · ${x.stage==='preflight'?'核验五件是否存在':x.stage==='verify'?'复核属性和归属':'执行穿戴'} · ${x.completed??0}/${x.total||5}`;if(x.phase==='enhancing'&&x.demand)return `正在培养 ${x.character||""} · ${x.candidate?.name||"圣遗物"}${x.candidate?.bootstrap?" · 建立起始套装":x.threshold!=null?` · 强化阈值 ${+(x.threshold*100).toFixed(6)}%`:""}。`;if(x.scan_finished)return '扫描完成，正在计算最优配装。';if(x.preflight)return `换装预检：${x.preflight}`;if(x.slot&&x.status)return `部位 ${SLOT[x.slot]}：${x.status==='equipped'?'穿戴已核验':'原本正确，跳过'}`;}catch{}}return '本地脚本正在处理，请保持游戏界面可用。';}
+function detailFromLogs(logs){for(let i=logs.length-1;i>=0;i--){try{const x=JSON.parse(logs[i]);if(x.message)return x.message;if(x.phase==='good_enhancement'&&x.stage==='open'&&x.target_set)return `正在定位${x.off_piece?'散件候选':'目标圣遗物'}：${x.target_set} · ${x.target_name||''}。${x.off_piece?'这件可来自其他套装，最终配装仍须满足目标套装约束。':''}`;if(x.phase==='good_enhancement')return ({open:'正在定位并核实圣遗物…',step:'正在阶段放入并核验素材…',reconcile:'正在核对上次强化结果…',leave:'正在保存结果并返回背包…'}[x.stage]||'正在核实游戏画面…');if(x.phase==='dust')return `启圣之尘：已分析 ${x.done}/${x.total} 件，不操作游戏。`;if(x.phase==='elixir')return `祝圣之霜：已枚举 ${x.done}/${x.total} 种选择，不操作游戏。`;if(x.phase==='elixir_pairs')return '正在比较两次定制的固定候选方案，不操作游戏。';if(x.level!==undefined&&x.probability_before!==undefined)return x.probability_before==null?`正在建立起始套装：当前 +${x.level}。`:`当前 +${x.level}，上一步提升概率 ${(x.probability_before*100).toFixed(2)}%。`;if(x.eligible!==undefined)return `库存重算：${x.eligible} 件候选达到概率阈值。`;if(x.phase==='equipping_final_builds')return '强化已结束，正在按优先级穿戴最终配装。';if(x.stopped)return '单件决策已结束，正在更新库存并重算下一件。';if(x.phase==='planning')return `正在为 ${x.demands} 个需求计算配装与强化概率，本阶段不操作游戏。`;if(x.phase==='bgi_equipment')return `BGI · ${x.character||''} · ${x.stage==='equipment'?'穿戴核验':'定位目标'} ${x.completed??x.checked??0}/${x.total||'…'}`;if(x.phase==='scanning'&&x.backend==='BGI')return `BGI 已检查 ${x.visited??x.completed??0} 件，读到 ${x.accepted??0} 件五星；按可见列表末尾结束。`;if(x.phase==='scanning')return x.scope==='current'?`正在扫描当前筛选：已检查 ${x.completed??0} 件，总数将在到达列表末尾后确定。`:x.backend==='GOODScanner'?`GOODScanner 正在扫描全库：${x.completed??0} / ${x.total||'读取中'}。`:'正在扫描库存…';if(x.phase==='good_equipment')return `GOODScanner · ${x.stage==='preflight'?'核验五件是否存在':x.stage==='verify'?'复核属性和归属':'执行穿戴'} · ${x.completed??0}/${x.total||5}`;if(x.phase==='enhancing'&&x.demand)return `正在培养 ${x.character||""} · ${x.candidate?.name||"圣遗物"}${x.candidate?.bootstrap?" · 建立起始套装":x.threshold!=null?` · 强化阈值 ${+(x.threshold*100).toFixed(6)}%`:""}。`;if(x.scan_finished)return '扫描完成，正在计算最优配装。';if(x.preflight)return `换装预检：${x.preflight}`;if(x.slot&&x.status)return `部位 ${SLOT[x.slot]}：${x.status==='equipped'?'穿戴已核验':'原本正确，跳过'}`;}catch{}}return '本地脚本正在处理，请保持游戏界面可用。';}
 async function refreshState(){
-  try{const state=await api('/api/state');busy=state.busy;inventoryPanel?.state(busy);dustUI?.state(state);if(state.hotkey?.last_stop_requested>lastEmergencyAt){lastEmergencyAt=state.hotkey.last_stop_requested;notify('已紧急中断当前任务；未确认记录已保留');}$('hotkey-status').textContent=[state.hotkey?.win_registered?'Win键：有任务时中断，保留系统功能':'',state.hotkey?.registered?state.hotkey.shortcut+'：全局紧急中断':'',state.hotkey?.error||''].filter(Boolean).join(' · ')||'全局快捷键未启用；可使用紧急中断按钮';
+  try{const state=await api('/api/state');busy=state.busy;await inventoryPanel?.state(state);dustUI?.state(state);if(state.hotkey?.last_stop_requested>lastEmergencyAt){lastEmergencyAt=state.hotkey.last_stop_requested;notify('已紧急中断当前任务；未确认记录已保留');}$('hotkey-status').textContent=[state.hotkey?.win_registered?'Win键：有任务时中断，保留系统功能':'',state.hotkey?.registered?state.hotkey.shortcut+'：全局紧急中断':'',state.hotkey?.error||''].filter(Boolean).join(' · ')||'全局快捷键未启用；可使用紧急中断按钮';
     if(state.timings?.length)$('timings').innerHTML=`<table><thead><tr><th>读取类型</th><th>次数</th><th>平均</th><th>P90</th></tr></thead><tbody>${state.timings.map(t=>`<tr><td>${esc(t.name)}</td><td>${t.count}</td><td>${t.average_ms} ms</td><td>${t.p90_ms} ms</td></tr>`).join('')}</tbody></table>`;
+    document.body.classList.toggle('task-running',Boolean(busy));
+    $('run-hotkeys').textContent=$('hotkey-status').textContent;
     $('connection-dot').className='online';$('connection').textContent=busy?'本地任务运行中':'本地服务已连接';
     for(const id of ['scan-only','preview','start','equip-loadouts','elixir-calculate'])$(id).disabled=busy;
+    if(catalog.engines?.enhancement_available===false)$('start').disabled=true;
+    if(profile().set_requirement==='2+2')$('elixir-calculate').disabled=true;
+    $('save-engine').disabled=busy;
     window.__unfinishedBatch=!!state.unfinished_batch;$('return-config').disabled=busy;$('reconciliation-notice').hidden=!state.needs_reconciliation;
     window.__needsReconciliation=state.needs_reconciliation;$('resume').textContent=state.needs_reconciliation?'核对上次结果':'继续上次进度';$('resume').disabled=busy||!(state.can_resume||state.needs_reconciliation);$('stop').disabled=!(state.can_stop??(busy||state.unfinished_batch));
     $('equipment-recovery').hidden=!state.equipment_recovery;$('retry-equip').disabled=busy||!!state.needs_reconciliation||!!state.unfinished_batch;$('retry-equip-borrow').disabled=busy;
     if(state.equipment_recovery)$('equipment-recovery-detail').textContent=(state.equipment_recovery.characters||[]).join('、')+'。'+state.equipment_recovery.hint;
     const job=state.job;activeElixirJob=busy&&job?.kind==='elixir'?job.id:null;$('elixir-stop').hidden=!activeElixirJob;if(!job)return;
-    document.querySelector('.steps').hidden=['elixir','dust'].includes(job.kind);
+    document.querySelector('.steps').hidden=['elixir','dust','farm-forecast','dust-timing','resource-plan'].includes(job.kind);
     if(job.kind==='elixir'){
       let detail='正在读取库存并计算基准配装…';
       for(const line of [...job.logs].reverse()){try{const x=JSON.parse(line);if(x.phase==='longterm'){detail=`长期对照：已模拟 ${x.done}/${x.total} 条未来路径`;break;}if(x.phase==='elixir'){detail=`${x.character}：已枚举 ${x.done}/${x.total} 种单次选择`;break;}if(x.phase==='elixir_pairs'){detail='正在联合比较两次定制候选…';break;}}catch{}}
       $('elixir-status').textContent=job.status==='running'?detail:job.status==='completed'?'建议已计算并保存，可切换优先目标查看。':job.status==='stopped'?'本次计算已停止，设置已保留。':job.result?.error||'计算失败，请查看运行日志。';
     }
     const labels={running:'任务正在运行',completed:'任务完成',deferred:'强化已结束，部分候选暂缓',failed:'任务已停止，需要处理',stopped:'本轮已结束，进度已保存'};
-    const kind={preview:'离线配装计算',scan:'扫描库存',reconcile:'核对上次结果',start:'序贯强化',resume:'继续强化',equip:'保存配装穿戴','retry-equip':'恢复穿戴',elixir:'祝圣之霜建议',dust:'启圣之尘建议'};
+    const kind={'gg-import':'GG 精确导入',preview:'离线配装计算',scan:'扫描库存',reconcile:'核对上次结果',start:'序贯强化',resume:'继续强化',equip:'保存配装穿戴','retry-equip':'恢复穿戴',elixir:'祝圣之霜建议',dust:'启圣之尘建议','farm-forecast':'自然刷取预测','dust-timing':'单次用尘时机','resource-plan':'霜尘联合规划'};
     $('run-title').textContent=state.stopping?'正在停止输入并退出后台':labels[job.status]||job.status;$('run-dot').className='status-dot '+job.status;
     const sec=Math.floor(((job.finished||Date.now()/1000)-job.started));$('elapsed').textContent=`${kind[job.kind]} · ${Math.floor(sec/60)}分${sec%60}秒`;
     $('run-detail').textContent=job.status==='running'?detailFromLogs(job.logs):job.status==='failed'?(job.result?.error||'请展开日志查看原因。未确认的操作不会自动重复提交。'):job.status==='deferred'?'达标候选已处理完。暂缓原因和处理建议见下方明细，不需要强行确认。':job.status==='stopped'?'可以开始其他任务，也可以选择继续上次进度。':'结果与记录已保存到本机。';
@@ -214,8 +301,17 @@ async function launch(kind,scope="current"){
   await api('/api/jobs',data);renderStamp='';latestResult=null;$('results').className='empty-state';$('results').innerHTML='<h3>正在准备本次任务</h3><p>结果由实际库存计算，不使用示例数据。</p>';showPage('run');await refreshState();
 }
 function events(){
-  document.addEventListener('click',e=>{const link=e.target.closest('[data-go]');if(!link)return;showPage(link.dataset.go);if(link.dataset.anchor)document.getElementById(link.dataset.anchor)?.scrollIntoView?.({block:'start',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'auto':'smooth'});});
-  document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.page==='elixir')renderElixirForm();if(b.dataset.page==='dust')dustUI.form();showPage(b.dataset.page);}));
+  installPickers({
+    characters:()=>[...new Set([...(catalog.characters||[]),...catalog.profiles.map(p=>p.data.character),
+      ...(catalog.presets||[]).map(p=>p.data.character),...draft.demands.filter((_,i)=>i!==active).map(d=>d.profile.character)])]
+      .filter(Boolean).sort((a,b)=>a.localeCompare(b,'zh-CN')),
+    sets:()=>catalog.sets,pool:()=>profile().set_pool||[],toggle:togglePool,
+  });
+  $('set-four').onclick=()=>setMode(false);
+  $('set-pairs').onclick=()=>setMode(true);
+  $('set-chips').onclick=e=>{const b=e.target.closest('[data-set-remove]');if(b)togglePool(b.dataset.setRemove);};
+  document.addEventListener('click',e=>{const link=e.target.closest('[data-go]');if(!link)return;e.preventDefault();showPage(link.dataset.go);if(link.dataset.planLink)dustUI?.strategy.setMode(link.dataset.planLink);if(link.dataset.anchor)document.getElementById(link.dataset.anchor)?.scrollIntoView?.({block:'start',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'auto':'smooth'});});
+  document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
   $('elixir-target').onchange=e=>{active=draft.demands.findIndex(d=>d.id===e.target.value);renderDraft();persist();};
   $('elixir-goal').oninput=e=>{profile().resource_target_score=e.target.value===''?null:e.target.valueAsNumber;persist();};
   $('elixir-compare').onchange=e=>{elixirOptions().compare_dust=e.target.checked;persist();};
@@ -232,9 +328,10 @@ function events(){
   $('elixir-stop').onclick=protect(async()=>{if(activeElixirJob)await api('/api/stop',{job_id:activeElixirJob,kind:'elixir'});await refreshState();});
   $('mode-single').onclick=()=>{draft.mode='single';changed();renderDraft();};$('mode-multi').onclick=()=>{draft.mode='multi';changed();renderDraft();};
   $('config-name').oninput=e=>{draft.name=e.target.value;changed();};
-  $('character').oninput=e=>{profile().character=e.target.value;profile().character_aliases=[e.target.value];$('aliases').value='';$('editor-title').textContent=e.target.value;changed();};
+  $('character').oninput=e=>{profile().character=e.target.value;profile().character_aliases=[e.target.value];$('aliases').value='';renderIdentity(profile());changed();};
   $('profile-name').oninput=e=>{profile().name=e.target.value;changed();};$('aliases').oninput=e=>{profile().character_aliases=[profile().character,...e.target.value.split(/[,，、]/).map(x=>x.trim()).filter(Boolean)];changed();};
-  $('set-key').onchange=e=>{profile().set_key=e.target.value;profile().set_label=catalog.sets[e.target.value];changed();};
+  $('set-key').onchange=e=>{profile().set_key=e.target.value;profile().set_label=catalog.sets[e.target.value];changed();renderScenes();};
+  $('save-engine').onclick=protect(async()=>{await api('/api/engine',{backend:$('execution-backend').value,bgi_root:$('bgi-root').value||undefined});catalog=await api('/api/catalog');renderCatalog();notify('执行后端已保存；BGI 模式请先运行连接脚本');});
   $('threshold').oninput=e=>{profile().threshold=e.target.valueAsNumber/100;changed();};$('crit-cap').oninput=e=>{profile().artifact_crit_rate_cap=e.target.valueAsNumber;changed();};$('crit-min').oninput=e=>{profile().artifact_crit_rate_min=e.target.valueAsNumber;changed();};$('energy-min').oninput=e=>{profile().artifact_energy_recharge_min=e.target.valueAsNumber;changed();};
   $('weights').oninput=e=>{if(e.target.dataset.weight){profile().weights[e.target.dataset.weight]=e.target.valueAsNumber;changed();}};
   $('main-stats').onclick=e=>{const b=e.target.closest('[data-stat]');if(!b)return;const values=profile().main_stats[b.dataset.slot],i=values.indexOf(b.dataset.stat);if(i<0)values.push(b.dataset.stat);else values.splice(i,1);changed();renderEditor();};
@@ -281,9 +378,8 @@ export async function boot(){
   if(data.draft&&(!localStorage.getItem(cacheKey('draft'))||(contextTime&&data.draft.updated*1000>contextTime))){draft=data.draft.payload.config;active=data.draft.payload.active_index||0;configId=data.draft.payload.config_id||null;localContext=data.draft.payload;}
   $('set-key').innerHTML=Object.entries(catalog.sets).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('');
   renderPresetOptions();
-  renderForecast=forecastForm('elixir',elixirOptions,persist);
   renderDraft();renderCatalog();if(localContext?.ui){$('fresh-scan').checked=localContext.ui.fresh!==false;if(catalog.snapshots.some(s=>s.id===localContext.ui.snapshot_id))$('snapshot').value=localContext.ui.snapshot_id;snapshotNote();}renderElixirForm();events();
-  dustUI=createDustUI({$,STAT,SLOT,api,notify,download,showPage,persist,validateForm,save:saveCurrent,refresh:refreshState,draft:()=>draft,catalog:()=>catalog,selected:()=>draft.demands[active],select:id=>{active=draft.demands.findIndex(d=>d.id===id);renderDraft();persist();},snapshot:id=>{$('snapshot').value=id;snapshotNote();persist();}});
+  dustUI=createDustUI({$,STAT,SLOT,instance:storageInstance,serialized:()=>serializeDraft(draft,active),api,notify,download,showPage,persist,elixirOptions,refreshCatalog:async()=>{catalog=await api('/api/catalog');renderCatalog();},validateForm,save:saveCurrent,refresh:refreshState,draft:()=>draft,configId:()=>configId,catalog:()=>catalog,selected:()=>draft.demands[active],select:id=>{active=draft.demands.findIndex(d=>d.id===id);renderDraft();persist();},snapshot:id=>{$('snapshot').value=id;snapshotNote();persist();}});
   await dustUI.restore();
   const previousElixir=await api('/api/elixir/latest');if(previousElixir){renderElixirResult(previousElixir);$('elixir-status').textContent='已恢复上次保存的定制建议。';}
   storagePanel=storageUI({api,notify,download,changed:async removed=>{
@@ -296,11 +392,12 @@ export async function boot(){
     }
     renderCatalog();
   }});
-  inventoryPanel=createInventoryUI({api,catalog:()=>catalog,selected:()=>$('snapshot').value,choose:id=>{$('snapshot').value=id;$('fresh-scan').checked=false;snapshotNote();renderElixirForm();persist();},refresh:async()=>{catalog=await api('/api/catalog');renderCatalog();},scan:scope=>launch('scan',scope),notify});
+  inventoryPanel=createInventoryUI({api,instance:storageInstance,catalog:()=>catalog,selected:()=>$('snapshot').value,choose:id=>{$('snapshot').value=id;$('fresh-scan').checked=false;snapshotNote();renderElixirForm();persist();},refresh:async()=>{catalog=await api('/api/catalog');renderCatalog();},scan:scope=>launch('scan',scope),notify});
   inventoryPanel.render();await refreshState();await flushDraft();showPage(window.location.hash?window.location.hash.slice(1):'inventory');
   window.ArtifactWorkbench={getDraft:()=>copy(draft),serialize:()=>serializeDraft(draft,active),showPage,flushDraft,importInventory:file=>inventoryPanel.previewFile(file),
     dispose:()=>{clearTimeout(autosaveTimer);clearTimeout(toastTimer);clearInterval(window.__pollTimer);}};
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(autosaveTimer);flushDraft();}});
   window.__pollTimer=setInterval(refreshState,1600);
+  installUpdateCheck({api,initial:data.updates||{current:data.build?.version||'开发版'}});
 }
 if(typeof document!=='undefined')window.__appReady=boot().catch(e=>{notify(e.message,true);throw e;});

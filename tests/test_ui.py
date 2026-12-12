@@ -28,6 +28,24 @@ def config():
 
 
 class UIConfigTests(unittest.TestCase):
+    def test_archived_campaign_keeps_its_confirmed_snapshot_updates(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            backend=Backend(root)
+            old=backend.runtime/'campaign-original'
+            snap=old/'scan-fixture'
+            snap.mkdir(parents=True)
+            save(snap/'scan-count.json',{'requested':1})
+            save(snap/'enhancer-artifacts.json',[{'index':1,'rarity':5}])
+            save(old/'inventory-updates.json',{'scan-fixture:1':{'level':20}})
+            current=backend.runtime/'campaign-new'
+            current.mkdir()
+            save(current/'previous-batch.json',{'scan_directory':str(snap),'directory':str(old)})
+            catalog=backend.catalog()
+            self.assertEqual(len(catalog['snapshots']),1)
+            data=backend.snapshot(catalog['snapshots'][0]['id'])
+            self.assertEqual(Path(data['updates']),old/'inventory-updates.json')
+
     def test_worker_failure_leaves_a_resumable_manifest(self):
         from enhancer import ui_worker
         with TemporaryDirectory() as tmp:
@@ -85,9 +103,10 @@ class UIConfigTests(unittest.TestCase):
             raw=[{'index':1,'name':'flower','setKey':'WanderersTroupe','slotKey':'flower','mainStatKey':'hp',
                   'level':0,'rarity':5,'equip_raw':'角色甲已装备','lock':True,'special':False,
                   'substats':[{'key':'critRate_','value':3.1}]}]
-            save(scan/'enhancer-artifacts.json',raw);save(scan/'scan-count.json',{'requested':1})
+            save(scan/'enhancer-artifacts.json',raw);save(scan/'scan-count.json',{'requested':1,'scan_scope':'current'})
             save(root/'updates.json',{'old:1':{'level':20,'equipped':'角色乙','substats':[{'key':'critRate_','value':14.0}]}})
             output=materialize_snapshot(scan,root/'updates.json',root/'new')
+            self.assertEqual(json.loads((output/'scan-count.json').read_text())['scan_scope'],'current')
             new,_,coverage=load_scan(output)
             self.assertTrue(coverage['complete']);self.assertEqual(new[0].level,20);self.assertEqual(new[0].equipped,'角色乙')
             self.assertEqual(new[0].id,'new:1');self.assertEqual(load_scan(scan)[0][0].level,0)
@@ -105,6 +124,53 @@ class UIConfigTests(unittest.TestCase):
 
 
 class HTTPTests(unittest.TestCase):
+    def test_update_preference_and_manual_check_require_local_token(self):
+        with patch('enhancer.update_check.fetch_release',return_value='v2.0.0') as fetch:
+            boot=self.request('/api/bootstrap')
+            self.assertFalse(boot['updates']['enabled'])
+            with self.assertRaises(HTTPError) as refused:
+                self.request('/api/updates',{'action':'check'})
+            self.assertEqual(refused.exception.code,403)
+            headers={'X-Local-Token':boot['token']}
+            self.assertEqual(self.request('/api/updates',{'action':'startup'},headers)['status'],'unchecked')
+            fetch.assert_not_called()
+            result=self.request('/api/updates',{'action':'check'},headers)
+            self.assertEqual(result['latest'],'v2.0.0')
+            self.assertIsNone(self.backend.job)
+            fetch.assert_called_once()
+
+    def test_plans_bound_to_saved_role_and_settled_history(self):
+        saved=self.backend.save_config({'config':config()})
+        req={'config_id':saved['id'],'demand_id':'odetta','snapshot':{'id':'inv','revision':'1','path':'private'}}
+        for i,(kind,stage) in enumerate([('dust-timing',None),('reshape-guide','cancelled'),('reshape-guide','settled')]):
+            job=self.backend.directory/'jobs'/str(i)
+            (job/'config').mkdir(parents=True)
+            save(job/'job.json',{'request':req,'kind':kind,'status':'completed','id':str(i)})
+            save(job/'config/config.json',saved['config'])
+            save(job/'result.json',{'kind':kind,'guide':{'stage':stage,'kept':'old','cost':2}})
+        url='/api/planning/history?config_id='+saved['id']+'&demand_id='
+        self.assertEqual(self.request(url+'other'),{'plans':{},'hands':[]})
+        r=self.request(url+'odetta')
+        self.assertEqual(len(r['hands']),1)
+        self.assertEqual(r['hands'][0]['kept'],'old')
+        plan=r['plans']['dust-timing']
+        self.assertEqual(plan['snapshot']['revision'],'1')
+        self.assertNotIn('path',plan['snapshot'])
+        self.assertEqual(plan['context']['demands'][0]['id'],'odetta')
+
+    def test_natural_is_its_own_offline_job(self):
+        saved=self.backend.save_config({'config':config()})
+        req=dict(config_id=saved['id'],demand_id='odetta',kind='farm-forecast',snapshot_id='snapshot')
+        with patch.object(self.backend,'snapshot',return_value={'ownership_stale':False,'path':'scan'}),\
+             patch('enhancer.ui_server.subprocess.Popen',return_value=SimpleNamespace(pid=-1)),\
+             patch('enhancer.ui_server.threading.Thread'):
+            for options in ({'resource':'dust','samples':-1},{'resource':'invalid'},{'resource':'none','days':366}):
+                with self.assertRaises(ValueError):self.backend.submit(req|{'options':options})
+            self.backend.submit(req|{'options':{'resource':'none','samples':128}})
+        job=self.backend.job['request']
+        self.assertEqual(job['kind'],'farm-forecast')
+        self.assertEqual(job['options']['samples'],128)
+
     def setUp(self):
         self.temp=TemporaryDirectory();self.backend=Backend(Path(self.temp.name))
         self.server=ThreadingHTTPServer(('127.0.0.1',0),make_handler(self.backend))

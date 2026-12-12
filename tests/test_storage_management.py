@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from types import SimpleNamespace
 
 from enhancer.ui_server import Backend
@@ -60,7 +61,13 @@ class ManagementTests(unittest.TestCase):
     def test_pending_and_changed_references_block_cleanup(self):
         with TemporaryDirectory() as tmp:
             r=Path(tmp);p=r/'observe-20261003-120000-000001';p.mkdir();(p/'game.png').write_bytes(b'x')
-            preview=inspect(r);save(r/'pending.json',{'evidence':str(p)})
+            with patch('enhancer.storage_management.time.time',return_value=(p/'game.png').stat().st_mtime):
+                preview=inspect(r)
+                self.assertEqual(preview['count'],1)
+            save(r/'dust-hand-pending.json',{'report':'a'*32})
+            with self.assertRaises(ValueError):clean(r,preview)
+            (r/'dust-hand-pending.json').unlink()
+            save(r/'pending.json',{'evidence':str(p)})
             with self.assertRaises(ValueError):clean(r,preview)
             (r/'pending.json').unlink();save(r/'error.json',{'error':'bad','evidence':str(p)})
             with self.assertRaises(ValueError):clean(r,preview)

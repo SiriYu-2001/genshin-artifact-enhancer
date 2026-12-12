@@ -13,15 +13,20 @@ impl GenshinGameController {
         #[cfg(target_os="windows")] {
             let hwnd=self.game_info.hwnd as windows_sys::Win32::Foundation::HWND;
             let foreground=unsafe{windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow()};
-            if !hwnd.is_null() && foreground==hwnd {return true;}
+            let focused = !hwnd.is_null() && foreground==hwnd;
+            if focused && utils::get_client_rect(hwnd).is_ok_and(|rect| {
+                rect == self.game_info.window &&
+                    crate::manager::workbench_entry::supported_client(rect.width,rect.height)
+            }) { return true; }
             self.cancel.cancel(yas::cancel::StopReason::GameLost);
             let job=std::env::var("WORKBENCH_ACTIVE_JOB").unwrap_or_default();
             if uuid::Uuid::parse_str(&job).is_ok() {
                 let _=std::fs::create_dir_all("failures");
-                let record=serde_json::json!({"jobId":job,"reason":"game_focus_lost","inputBlocked":true});
+                let reason=if focused {"game_geometry_changed"} else {"game_focus_lost"};
+                let record=serde_json::json!({"jobId":job,"reason":reason,"inputBlocked":true});
                 let _=std::fs::write(format!("failures/input-{}.json",job),record.to_string());
             }
-            log::warn!("Game focus lost; further input and desktop capture blocked");
+            log::warn!("Game focus lost or client geometry changed; input and capture blocked");
             return false;
         }
         #[cfg(not(target_os="windows"))] {true}

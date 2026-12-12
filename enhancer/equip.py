@@ -398,6 +398,10 @@ class EquipDriver:
 
 
 def apply(library_path,ids,scan,updates=None,policy='strict',*,full_audit=False):
+    from .execution_backend import selected
+    if selected(ROOT)=='bgi':
+        from .bgi_backend import apply_loadouts
+        return apply_loadouts(library_path,ids,scan,updates,policy,full_audit=full_audit)
     from .good_backend import apply_loadouts
     return apply_loadouts(library_path,ids,scan,updates,policy,full_audit=full_audit)
 

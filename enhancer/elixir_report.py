@@ -35,13 +35,13 @@ def ranking(plans,objective):
     return sorted(plans,key=lambda a:(-a[key],a['cost'],a['definitions']))
 
 
-def calculate(config_directory,snapshot,demand_id,progress=lambda x:None):
+def calculate(config_directory,snapshot,demand_id,progress=lambda x:None,*,overrides=None,immediate=False,single_only=False):
     from .report import load_scan
     from .batch import apply_updates
     from .campaign import Campaign,allocate
     directory=Path(config_directory)
     config=json.loads((directory/'config.json').read_text(encoding='utf-8'))
-    options=settings(config.get('elixir'))
+    options=settings((config.get('elixir') or {}) | (overrides or {}))
     if demand_id not in {d['id'] for d in config['demands']}:raise ValueError('请选择当前配置中的培养目标')
     if config['equipment']=='protected' and snapshot.get('ownership_stale'):
         raise ValueError('装备归属已过期，不借用模式需要重新扫描')
@@ -72,7 +72,7 @@ def calculate(config_directory,snapshot,demand_id,progress=lambda x:None):
         if not options['compare_dust']:return
         from .dust_report import calculate as dust_calculate,settings as dust_settings
         if dust_settings(config.get('dust'))['respect_priority']!=options['respect_priority']:raise ValueError('霜尘对照需要两页优先级设置一致')
-        dust=dust_calculate(directory,snapshot,demand_id,progress)
+        dust=dust_calculate(directory,snapshot,demand_id,progress,immediate=True)
         # Compare actual one-operation alternatives, not elixir two-craft plans vs one reshape.
         metric=options['objective'] if options['objective']!='efficiency' else 'expected_gain'
         choices=dust['rankings'].get(metric,[])
@@ -82,7 +82,7 @@ def calculate(config_directory,snapshot,demand_id,progress=lambda x:None):
     if not remaining or options['budget']==0:
         result['message']='该套装本期次数为0，请等待刷新或修正填写的次数。' if not remaining else '霜预算为0，本次保留材料。'
         compare_resources([])
-        if options['longterm']['enabled']:
+        if options['longterm']['enabled'] and not immediate:
             from .longterm import calculate as forecast
             result['longterm']=forecast(pool,profile,result,options['longterm'],progress=progress)
         return result
@@ -93,7 +93,7 @@ def calculate(config_directory,snapshot,demand_id,progress=lambda x:None):
         if i%12==0 or i==len(actions):progress({'phase':'elixir','done':i,'total':len(actions),'character':result['character']})
     singles=[dict(a,definitions=1,actions=[deepcopy(a)],method='enumerated') for a in result['single_actions'] if a['cost']<=options['budget']]
     plans=list(singles)
-    if remaining>=2 and options['budget']>=2:
+    if remaining>=2 and options['budget']>=2 and not single_only:
         from .elixir_plans import compare
         # Keep the documented fixed shortlist, not a claim of full policy optimality.
         shortlist=[max((a for a in result['single_actions'] if a['slot']==slot),key=lambda a:a['expected_gain_lower']) for slot in SLOTS]
@@ -108,7 +108,7 @@ def calculate(config_directory,snapshot,demand_id,progress=lambda x:None):
     objectives=['expected_gain','probability','efficiency']+(['target_gain','target_probability'] if target is not None else [])
     result['rankings']={objective:ranking(plans,objective)[:8] for objective in objectives}
     compare_resources(singles)
-    if options['longterm']['enabled']:
+    if options['longterm']['enabled'] and not immediate:
         from .longterm import calculate as forecast
         result['longterm']=forecast(pool,profile,result,options['longterm'],progress=progress)
     return result

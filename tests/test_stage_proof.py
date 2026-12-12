@@ -38,5 +38,7 @@ class BatchProofTests(unittest.TestCase):
         for proof,count,visible in [(replace(self.proof,rarity_limit=5),2,[4,3]),
                 (replace(self.proof,five_star_quick_add_disabled=False),2,[4,3]),
                 (replace(self.proof,empty_before=False),2,[4,3]),
-                (self.proof,2,[5,3]),(self.proof,2,[None,3]),(self.proof,2,[4])]:
+                (self.proof,2,[5,3]),(self.proof,2,[None,3]),(self.proof,2,[4]),
+                (self.proof,True,[4]),(self.proof,1,[True]),(self.proof,1,[4.0]),
+                (self.proof,1,None),(replace(self.proof,rarity_limit=4.0),1,[4])]:
             with self.assertRaises(GuardError):validate_restricted_stage(proof,count,visible)

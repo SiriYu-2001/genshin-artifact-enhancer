@@ -4,7 +4,8 @@ fn workbench_selection_candidate(level:i32,target:i32)->bool {
 }
 
 pub fn workbench_selection_thumb(frame:&RgbImage)->Option<(usize,usize)> {
-    if frame.dimensions()!=(1920,1080) {return None;}
+    let view=super::workbench_entry::reference_frame(frame).ok()?;
+    let frame=view.as_ref();
     let mut runs=Vec::new();let mut begin=None;
     for y in 125..=920 {
         let bright=y<920 && (602..607).filter(|&x| {

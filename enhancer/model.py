@@ -6,6 +6,7 @@ from fractions import Fraction as F
 from functools import lru_cache
 from itertools import product
 from pathlib import Path
+from .set_rules import pair_pool
 import json
 
 SLOTS = ("flower", "plume", "sands", "goblet", "circlet")
@@ -49,6 +50,7 @@ class Stat:
     value: F
     pending: bool = False
     exact: bool = False
+    verified_rolls: tuple[F, ...] = ()
 
     @classmethod
     def from_dict(cls, data):
@@ -57,8 +59,35 @@ class Stat:
             # yas may serialize displayed 3.5% as 3.5000000000000004.
             # Remove binary conversion noise at the game's display precision.
             value=round(float(value),1 if data["key"].endswith("_") else 0)
-        return cls(data["key"], F(str(value)), data.get("pending", False),
-                   data.get("exact", False))
+        key = data["key"]
+        rolls = tuple(F(str(v)) for v in data.get("verified_rolls", ()))
+        value = F(str(value))
+        if rolls:
+            tolerance = F("0.0501") if key.endswith("_") else F("0.5001")
+            if any(v not in ROLLS[key] for v in rolls) or abs(sum(rolls) - value) > tolerance:
+                raise UncertainObservation("逐次档位与显示值冲突")
+        return cls(key, value, data.get("pending", False), data.get("exact", False), rolls)
+
+    @property
+    def scoring_value(self):
+        return sum(self.verified_rolls) if self.verified_rolls else self.value
+
+    def bounds(self, level):
+        limit = 1 if self.pending else 1 + level // 4
+        if len(self.verified_rolls) > limit:
+            raise UncertainObservation("逐次档位数量与当前等级冲突")
+        if self.exact or self.verified_rolls:
+            value = self.scoring_value
+            return Bounds(value, value)
+        return possible_values(self.key, self.value, limit)
+
+    def observed_fields(self):
+        data = {"key": self.key, "value": float(self.value), "pending": self.pending}
+        if self.exact:
+            data["exact"] = True
+        if self.verified_rolls:
+            data["verified_rolls"] = [float(v) for v in self.verified_rolls]
+        return data
 
 
 @lru_cache(maxsize=512)
@@ -119,8 +148,9 @@ class Profile:
     @classmethod
     def load(cls, path):
         obj = cls(json.loads(Path(path).read_text(encoding="utf-8-sig")))
-        if obj.data["normalization"] != "mean_roll" or obj.data["set_requirement"] != 4:
-            raise ValueError("this planner supports mean-roll scoring and 4+1")
+        if obj.data["normalization"] != "mean_roll":
+            raise ValueError("this planner supports mean-roll scoring")
+        pair_pool(obj.data)
         if not 0 <= obj.threshold <= 1 or any(F(str(v)) < 0 for v in obj.data["weights"].values()):
             raise ValueError("invalid threshold/weights")
         if not 0<=F(str(obj.data.get('artifact_energy_recharge_min',0)))<=300:raise ValueError('invalid artifact energy recharge minimum')
@@ -146,8 +176,7 @@ class Profile:
         total = Bounds(F(0), F(0))
         for stat in artifact.stats:
             # Validate zero-weight observations too: OCR errors must not disappear.
-            vals = (Bounds(stat.value, stat.value) if stat.exact else
-                    possible_values(stat.key, stat.value, 1 if stat.pending else 1 + artifact.level // 4))
+            vals = stat.bounds(artifact.level)
             if stat.pending and not include_pending:
                 continue
             coefficient = self.weight(stat.key) / MEANS[stat.key]
@@ -180,6 +209,8 @@ def best_build(pool, profile, forced=None):
         from .capped import CappedInventory
         if forced is not None:raise ValueError('Hard-floor complements require a candidate-dependent CappedInventory envelope')
         return CappedInventory(pool,profile).baseline
+    if pair_pool(profile.data):
+        return InventoryEvaluation(pool, profile).complement(forced)
     pool = [a for a in pool if a.level == 20 and profile.allows(a)
             and (forced is None or a.id != forced.id)]
     options = []
@@ -207,6 +238,11 @@ class InventoryEvaluation:
     def __init__(self, pool, profile):
         self.profile = profile
         self.maxima = {}
+        if pair_pool(profile.data):
+            from .capped import CappedInventory
+            self.paired = CappedInventory(pool, profile)
+            self.baseline = self.paired.baseline
+            return
         for slot in SLOTS:
             for target_only in (True, False):
                 scores = [profile.score(a) for a in pool if a.level == 20 and profile.allows(a)
@@ -216,6 +252,13 @@ class InventoryEvaluation:
         self.baseline = self.complement(None)
 
     def complement(self, candidate):
+        if hasattr(self,'paired'):
+            if candidate is None:return self.paired.baseline
+            if self.paired.energy_floor or self.paired.crit_floor:
+                raise ValueError('Hard-floor complements require a candidate-dependent CappedInventory envelope')
+            values=[max((self.paired.score(p) for p in self.paired.frontier(candidate, bound)),default=None)
+                    for bound in ('lo','hi')]
+            return Bounds(*values) if None not in values else None
         choices = []
         for off in SLOTS:
             if candidate and candidate.slot != off and candidate.set_key != self.profile.data["set_key"]:
@@ -227,9 +270,9 @@ class InventoryEvaluation:
 
 
 def evaluate(candidate, pool, profile, prepared=None):
-    if profile.data.get("artifact_crit_rate_cap") is not None or profile.data.get('artifact_energy_recharge_min',0) or profile.data.get('artifact_crit_rate_min',0):
+    if pair_pool(profile.data) or profile.data.get("artifact_crit_rate_cap") is not None or profile.data.get('artifact_energy_recharge_min',0) or profile.data.get('artifact_crit_rate_min',0):
         from .capped import evaluate_capped
-        return evaluate_capped(candidate, pool, profile, prepared)
+        return evaluate_capped(candidate, pool, profile, getattr(prepared,'paired',prepared))
     if not profile.allows(candidate):
         return {"id": candidate.id, "action": "skip", "reason": "profile_or_reservation"}
     try:

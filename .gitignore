@@ -14,3 +14,8 @@ __pycache__/
 *.zip
 .env*
 node_modules/
+
+observation.json
+*.7z
+*.rar
+*.pdb

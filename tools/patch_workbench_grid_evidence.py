@@ -49,8 +49,71 @@ def main():
 
     #[test]
     fn seeded_first_cell_remains_preselected_without_a_successful_probe() {''')
+    with (ROOT/file).open('a',encoding='utf-8') as stream:
+        stream.write('\n'+Path(__file__).with_name('workbench_grid.rs').read_text(encoding='utf-8'))
+    edit('genshin/src/scanner/common/grid_icon_detector.rs',
+         'GridMode::Artifact => normalize_artifact_grid_y_offset(raw_off_y),',
+         '''GridMode::Artifact => super::backpack_scanner::workbench_grid_offset(
+            image,scaler,raw_off_y,normalize_artifact_grid_y_offset(raw_off_y)),''')
+    edit(file,'''                let visible_page_capacity = (row - start_row) * GRID_COLS;
+                let page_items = (total - page_start_idx).min(visible_page_capacity);''',
+         '''                let mut visible_end = row * GRID_COLS;''')
+    edit(file,'''                        Ok(Some(grid_img)) => {
+                            let visible_rows = row - start_row;''',
+         '''                        Ok(Some(mut grid_img)) => {
+                            if config.detect_empty_cells && config.min_items_before_visual_end == 0
+                                && std::env::var_os("WORKBENCH_GOOD_TOKEN").is_some() {
+                                let scrolled = page_start_idx > 0;
+                                let mut layout = workbench_grid_layout(&grid_img,&self.ctrl.scaler,scrolled);
+                                if layout != Some((GRID_ROWS*GRID_COLS,0)) {
+                                    // Recheck the same grid before accepting a tail. The right
+                                    // detail panel can animate even when a click hit empty space.
+                                    let mut stable = false;
+                                    for _ in 0..3 {
+                                        utils::sleep(100);
+                                        let Ok(next) = self.capture_game_with_retry() else { break; };
+                                        grid_img = next;
+                                        let fresh = workbench_grid_layout(&grid_img,&self.ctrl.scaler,scrolled);
+                                        stable = fresh.is_some() && layout == fresh;
+                                        layout = fresh;
+                                        if stable { break; }
+                                    }
+                                    if !stable {
+                                        log::warn!("[backpack] Filtered grid layout unverified; stopping before the next click");
+                                        missed_count += 1;
+                                        termination = ScanTermination::CaptureFailure;
+                                        break 'outer;
+                                    }
+                                    if let Some((visible,overlap)) = layout {
+                                        log::info!("[backpack] verified visible={} overlap_rows={} already_scanned={}",visible,overlap,page_start_idx);
+                                        start_row = start_row.max(overlap);
+                                        visible_end = visible_end.min(visible);
+                                    }
+                                }
+                            }
+                            let visible_rows = row.saturating_sub(start_row);''')
+    edit(file,'''                let mut stopped = false;
+                let mut page_item_idx: usize = 0;''',
+         '''                let page_items = (total-page_start_idx).min(visible_end.saturating_sub(start_row*GRID_COLS));
+                if page_items == 0 {
+                    termination = ScanTermination::EmptyCell;
+                    break 'outer;
+                }
+                let mut stopped = false;
+                let mut page_item_idx: usize = 0;''')
+    edit(file,'''                        // Click the grid item''',
+         '''                        if cur_row * GRID_COLS + col >= visible_end {
+                            termination = ScanTermination::EmptyCell;
+                            stopped = true;
+                            break 'page;
+                        }
+                        // Click the grid item''')
     # Exercise the actual configuration factory with the actual capture gate.
     file='genshin/src/scanner/artifact/scanner.rs'
+    edit(file,'GridEvent::Item { idx, frame, .. } => {','GridEvent::Item { idx, frame, layout, .. } => {')
+    edit(file,'let ready = voter.record(idx, frame, (), &scaler);',
+         '''let ready = voter.record_with_layout(idx,frame,(),&scaler,
+                        layout.page_start_idx,layout.page_items,layout.screen_start_row);''')
     edit(file,'''    #[test] fn full_inventory_keeps_count_audit_and_fast_traversal(){''','''    #[test] fn filtered_scan_captures_occupancy_evidence_with_duplicate_shortcuts_disabled(){
         let config=workbench_scan_config(&GoodArtifactScannerConfig::default(),true);
         assert!(!config.detect_grid_duplicates);

@@ -13,6 +13,19 @@ from test_import_inventory import good_artifact
 WINDOW={'window':{'found':True,'width':1920,'height':1080}}
 
 class GoodBackendTests(unittest.TestCase):
+    def test_repeated_target_lookups_read_the_bundled_mapping_once_and_reject_ambiguity(self):
+        with TemporaryDirectory() as tmp,patch.object(good,'ROOT',Path(tmp)):
+            from enhancer.sets import SET_LABELS
+            name=SET_LABELS['HeartOfTheFurnace']
+            row={'id':'fixture','n':{'zh':name}}
+            with patch.object(good,'read',return_value={'artifactSets':[row]}) as read:
+                for _ in range(20):
+                    self.assertEqual(good.set_key_to_good('HeartOfTheFurnace'),'fixture')
+                read.assert_called_once()
+            good._mapping_index.cache_clear()
+            with patch.object(good,'read',return_value={'artifactSets':[row,row]}):
+                with self.assertRaises(ValueError):good.set_key_to_good('HeartOfTheFurnace')
+
     def test_scoped_end_cannot_override_unconfirmed_positions(self):
         audit={'jobId':'synthetic','complete':True,'termination':'UnchangedPage','expected':12,'visited':12,
                'five_star':10,'accepted':10,'skipped_lower_rarity':2,'unknown_rarity':0,'missed':0,'skipped_positions':0,
@@ -142,7 +155,7 @@ class GoodBackendTests(unittest.TestCase):
             rows=json.loads((directory/'enhancer-artifacts.json').read_text(encoding='utf-8'))
             self.assertEqual(rows[0]['enhancement_kind'],'ordinary')
             self.assertEqual(rows[0]['computed_roll_hints']['initial_values']['enerRech_'],5.18)
-            self.assertEqual(rows[0]['import_metadata'],{})
+            self.assertEqual(rows[0]['roll_history_metadata'],{})
             self.assertEqual(json.loads((directory/'scan-count.json').read_text())['scope'],'five_star')
             self.assertFalse((Path(tmp)/'runtime/session.json').exists())
 
@@ -160,7 +173,8 @@ class GoodBackendTests(unittest.TestCase):
             good.validate_scan_audit(audit,'synthetic',1)
             for changes in ({'visited':1},{'five_star':2},{'accepted':0},{'unknown_rarity':1},
                             {'missed':1},{'skipped_positions':1},{'termination':'CallbackStop'},
-                            {'jobId':'old'},{'complete':False},{'visited':True}):
+                            {'jobId':'old'},{'complete':False},{'visited':True},
+                            {'account_complete':False},{'inventory_header_count':3},{'inventory_header_count':2.0}):
                 with self.subTest(changes=changes),self.assertRaises(RuntimeError):
                     good.validate_scan_audit(dict(audit,**changes),'synthetic',1)
             with self.assertRaises(RuntimeError):good.validate_scan_audit({},'synthetic',1)

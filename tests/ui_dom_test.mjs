@@ -15,6 +15,7 @@ const bootstrap=fixture||await (await realFetch(base+'/api/bootstrap')).json();
 const history=fixture?null:await (await realFetch(base+'/api/elixir/latest')).json();
 const dustHistory=fixture?null:await (await realFetch(base+'/api/dust/latest')).json();
 bootstrap.draft=null; // Test a fresh browser, not the user's existing database draft.
+bootstrap.updates={enabled:false,current:'v1.0.0',status:'unchecked'};
 const dom=new JSDOM(html,{url:base,pretendToBeVisual:true});
 globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.localStorage=dom.window.localStorage;
 const requests=[];let savedConfig=null;let archived=false;let imported=false;bootstrap.catalog.presets=[];
@@ -29,7 +30,14 @@ globalThis.fetch=async(url,options={})=>{
   if(url==='/api/draft')return Response.json({revision:1,updated:Date.now()/1000,ignored:false});
   if(url==='/api/elixir/latest')return Response.json(history);
   if(url==='/api/dust/latest')return Response.json(dustHistory);
+  if(url.startsWith('/api/dust/latest?'))return Response.json(null);
+  if(url.startsWith('/api/planning/history?'))return Response.json({plans:{},hands:[]});
   requests.push({url,body});
+  if(url==='/api/updates'){
+    if(body.action==='settings')bootstrap.updates.enabled=body.enabled;
+    else Object.assign(bootstrap.updates,{status:'available',latest:'v1.1.0',checked:1700000000});
+    return Response.json(bootstrap.updates);
+  }
   if(url==='/api/storage'){
     if(body?.action==='archive')archived=true;
     if(body?.action==='restore')archived=false;
@@ -51,26 +59,73 @@ globalThis.fetch=async(url,options={})=>{
     return Response.json({id:'a'.repeat(32),config:body.config});
   }
   if(url.startsWith('/api/config/'))return Response.json(savedConfig);
-  if(url==='/api/jobs')return Response.json({id:'test-job'}); // Never start a real game job in DOM tests.
+  if(url==='/api/jobs')return Response.json({id:body.kind==='gg-import'?'gg-job':'test-job'}); // Never start a real game job in DOM tests.
   if(url==='/api/stop')return Response.json({stopped:true});
   throw Error('Unexpected request '+url);
 };
 const app=await import(pathToFileURL(path.join(root,'web/app.js')));
 await window.__appReady;
+// A stale user-entered preset name must not override the set that was computed.
+const titles=await import(pathToFileURL(path.join(root,'web/target-labels.js')));
+const custom={character:'测试角色',name:'测试角色 · 旧套装',set_key:'actual'};
+const target={id:'one',profile:custom}, sets={actual:'新套装'};
+assert.equal(titles.choiceName(target,[target],sets),'测试角色 · 新套装');
+assert.equal(titles.resultHeading({name:custom.name,effective_profile:custom},sets),'测试角色 · 新套装');
+assert.equal(titles.resultHeading({character:custom.character,name:custom.name,items:['actual','other','actual','actual','actual'].map(set_key=>({set_key}))},sets),'测试角色 · 新套装');
+assert.equal(titles.resultHeading({character:custom.character,name:custom.name,items:[]},sets),'测试角色');
+assert.equal(titles.reportCaption({character:'测试角色',set_label:'新套装',demand_name:custom.name}),'方案名「测试角色 · 旧套装」');
+assert.equal(titles.loadoutCaption({...custom,items:['other','actual','actual','actual','actual'].map(set_key=>({attributes:{set_key}}))},sets),'新套装 · 方案名「测试角色 · 旧套装」');
+assert.equal(titles.reportCaption({character:'测试角色',set_label:'新套装',demand_name:'测试角色 · 新套装',snapshot:{date:'今天'}}),'库存 今天');
 assert.equal(window.location.hash,'#inventory');
 assert.ok(document.getElementById('inventory-import'));
 assert.equal(app.importDraft(bootstrap.catalog.profiles[0].data).mode,'single');
 const $=id=>document.getElementById(id);
 if(history){assert.ok($('elixir-results').textContent.includes(history.character));assert.equal($('elixir-export').disabled,false);}
-if(dustHistory){assert.ok($('dust-results').textContent.includes(dustHistory.character));assert.equal($('dust-export').disabled,false);}
+assert.equal($('dust-export').disabled,true); // A fresh, unsaved draft has no bound results.
 const input=(id,value)=>{$(id).value=value;$(id).dispatchEvent(new window.Event('input',{bubbles:true}));};
 const tick=()=>new Promise(r=>setTimeout(r,15));
+assert.ok(!requests.some(r=>r.url==='/api/updates'));
+$('version-toggle').click();
+assert.equal($('version-panel').hidden,false);
+assert.ok(!requests.some(r=>r.url==='/api/updates'));
+$('check-updates').click();await tick();
+assert.deepEqual(requests.at(-1).body,{action:'check'});
+assert.ok($('version-toggle').classList.contains('has-update'));
+assert.ok($('version-link').href.endsWith('/releases/tag/v1.1.0'));
+$('version-auto').click();await tick();
+assert.deepEqual(requests.at(-1).body,{action:'settings',enabled:true});
+$('version-close').click();
+assert.ok($('version-panel').hidden);
+$('version-footer-check').click();await tick();
+assert.ok(!$('version-panel').hidden);
+$('version-close').click();
 const originalIds=JSON.parse(await readFile(path.join(root,'tests/ui_control_ids.json'),'utf8'));
 for(const id of originalIds)assert.equal(document.querySelectorAll(`[id="${id}"]`).length,1,`Preserve ${id}`);
 const ids=[...document.querySelectorAll('[id]')].map(x=>x.id);assert.equal(ids.length,new Set(ids).size);
+const pages=[...document.querySelectorAll('main .page')];
+const navigation=[...document.querySelectorAll('.masthead .nav')];
+assert.equal(navigation.length,pages.length);
+for(const page of pages){
+  const button=navigation.find(n=>'page-'+n.dataset.page===page.id);
+  assert.ok(button?.textContent.trim()||button?.getAttribute('aria-label'),page.id);
+  assert.ok(page.querySelector('h1'),page.id);
+}
+for(const link of document.querySelectorAll('[data-go]')){
+  const section=$('page-'+link.dataset.go);
+  assert.ok(section,link.dataset.go);
+  if(link.dataset.anchor)assert.ok(section.contains($(link.dataset.anchor)),link.dataset.anchor);
+}
+assert.ok(document.querySelector('.masthead #emergency-stop'));
+assert.equal($('inventory-next').disabled,!$('page-inventory').classList.contains('has-inventory'));
+assert.ok($('editor-portrait').querySelector('.portrait'));
 document.querySelector('[data-page="guide"]').click();
 assert.equal(window.location.hash,'#guide');assert.equal($('current-page-title').textContent,'使用指南');
 assert.equal(document.querySelector('[data-page="guide"]').getAttribute('aria-current'),'page');
+assert.equal(document.querySelectorAll('.nav[aria-current="page"]').length,1);
+assert.equal(document.title,'使用指南 · 圣遗物工坊');
+document.querySelector('a.brand').click();
+assert.equal(window.location.hash,'#inventory');
+document.querySelector('[data-page="guide"]').click();
 assert.ok($('guide-elixir').textContent.includes('剩余次数'));
 assert.ok($('guide-dust').textContent.replace(/\s/g,'').includes('4/6'));
 assert.ok($('guide-metrics').textContent.includes('目标内收益'));
@@ -82,9 +137,69 @@ const style=document.createElement('style');style.textContent=await readFile(pat
 assert.ok(style.sheet.cssRules.length>100);
 assert.ok(style.textContent.includes('prefers-reduced-motion'));
 assert.ok(!/@import|https?:\/\//.test(style.textContent));
+for (const asset of ['windrise','relics','portraits']) {
+  assert.ok(style.textContent.includes('/art/'+asset+'.webp'));
+  const file=await readFile(path.join(root,'web/art',asset+'.webp'));
+  assert.equal(file.toString('ascii',8,12),'WEBP');
+}
 window.ArtifactWorkbench.showPage('configure');
 assert.equal(window.ArtifactWorkbench.serialize().mode,'single');
 assert.equal(window.ArtifactWorkbench.serialize().demands.length,1);
+// The editable name stays intact when the user asks to see all options.
+{
+  const old=$('character').value, alias=$('aliases').value, set=$('set-key').value;
+  const panel=document.querySelector('.choice-panel'), filter=panel.querySelector('input');
+  const opts=()=>[...$('choice-options').children];
+  const key=(el,key)=>el.dispatchEvent(new window.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+  const arrow=document.querySelector('[data-picker="character"]');
+  arrow.click();
+  assert.ok(!panel.hidden&&opts().length>=bootstrap.catalog.characters.length);
+  assert.equal($('character').value,old);
+  assert.equal($('aliases').value,alias);
+  input('character','雷电');
+  assert.ok(opts().some(o=>o.textContent==='雷电将军'));
+  assert.ok(opts().every(o=>o.textContent.includes('雷电')));
+  arrow.click();
+  assert.ok(opts().length>=bootstrap.catalog.characters.length);
+  assert.equal($('character').value,'雷电');
+  opts().find(o=>o.textContent==='雷电将军').click();
+  assert.equal($('character').value,'雷电将军');
+  assert.ok(panel.hidden);
+  input('character',old);input('aliases',alias);key($('character'),'Escape');
+  $('set-key').click();
+  assert.equal(opts().length,Object.keys(bootstrap.catalog.sets).length);
+  filter.value='乐团';filter.dispatchEvent(new window.Event('input',{bubbles:true}));
+  assert.ok(opts().length&&opts().every(o=>o.textContent.includes('乐团')));
+  key(filter,'Enter');
+  assert.ok(bootstrap.catalog.sets[$('set-key').value].includes('乐团'));
+  $('set-key').value=set;$('set-key').dispatchEvent(new window.Event('change'));
+  $('template-select').click();assert.ok(!panel.hidden);key(filter,'Escape');
+  assert.ok(panel.hidden);
+  assert.equal(document.querySelectorAll('.set-modes button').length,2);
+  $('set-pairs').click();
+  assert.equal($('set-key').disabled,true);
+  assert.equal($('set-search').checkValidity(),false);
+  document.querySelector('[data-picker="set-search"]').click();
+  opts().find(o=>o.getAttribute('aria-selected')==='false').click();
+  assert.ok(!panel.hidden);
+  assert.equal($('set-search').checkValidity(),true);
+  opts().find(o=>o.getAttribute('aria-selected')==='false').click();
+  key($('set-search'),'Escape');
+  const paired=window.ArtifactWorkbench.serialize().demands[0].profile;
+  assert.equal(paired.set_requirement,'2+2');assert.equal(new Set(paired.set_pool).size,3);
+  $('set-chips').lastElementChild.click();
+  assert.equal($('set-chips').childElementCount,2);
+  window.ArtifactWorkbench.showPage('dust');
+  assert.equal($('dust-calculate').disabled,true);
+  assert.ok(!$('dust-set-note').hidden);
+  window.ArtifactWorkbench.showPage('elixir');
+  assert.equal($('elixir-calculate').disabled,true);
+  window.ArtifactWorkbench.showPage('configure');
+  $('set-four').click();
+  assert.equal($('set-key').value,set);
+  assert.equal($('set-search').disabled,true);
+  assert.equal(window.ArtifactWorkbench.serialize().demands[0].profile.set_requirement,4);
+}
 assert.equal(document.querySelector('[data-weight="atk_"]').step,'0.01');
 input('crit-cap','47');input('threshold','5');
 input('energy-min','63.7');input('crit-min','35.5');
@@ -158,7 +273,7 @@ assert.equal(fragment.querySelector('.comparison-panel').tagName,'DETAILS');
 assert.equal(fragment.querySelector('.comparison-panel').open,false);
 document.querySelector('[data-page="dust"]').click();
 assert.equal($('dust-goal').value,'35');
-if(dustHistory){
+if(dustHistory&&!$('dust-export').disabled){
  const item=dustHistory.inventory.find(a=>a.special==='ordinary');
  $('dust-item').value=item.id;$('dust-item').dispatchEvent(new window.Event('change'));
  assert.equal(document.querySelectorAll('[data-dust-base]').length,4);
@@ -172,15 +287,47 @@ $('dust-points').value='2';$('dust-points').dispatchEvent(new window.Event('chan
 $('dust-phase').value='2';$('dust-phase').dispatchEvent(new window.Event('change'));
 assert.equal(window.ArtifactWorkbench.getDraft().dust.phase,2);
 assert.ok($('dust-rule').textContent.includes('保底4次'));
-$('dust-long-enabled').click();
-assert.equal($('dust-long-days').disabled,false);
-$('dust-long-days').value='60';$('dust-long-days').dispatchEvent(new window.Event('change'));
-$('dust-long-daily_resin').value='120';$('dust-long-daily_resin').dispatchEvent(new window.Event('change'));
-assert.equal(window.ArtifactWorkbench.getDraft().dust.longterm.days,60);
+assert.equal($('dust-plan-form').closest('.page').id,'page-planning');
+assert.equal(document.querySelector('#page-dust #dust-plan-form'),null);
+assert.ok(!$('dust-long-enabled')&&!$('elixir-long-enabled'));
 $('dust-calculate').click();await tick();await tick();
 assert.ok(requests.some(r=>r.url==='/api/jobs'&&r.body.kind==='dust'));
 assert.equal(savedConfig.dust.budget,33);assert.equal(savedConfig.dust.points,2);
-assert.equal(savedConfig.dust.longterm.daily_resin,120);
+document.querySelector('[data-page="planning"]').click();
+assert.equal(window.location.hash,'#planning');
+assert.equal($('plan-target').value,$('dust-target').value);
+assert.equal($('plan-snapshot').value,$('snapshot').value);
+assert.equal(document.querySelectorAll('[data-plan]').length,3);
+assert.equal($('dust-plan-mode').value,'farm-forecast');
+$('dust-plan-start').click();await tick();await tick();
+assert.ok(requests.some(r=>r.body?.kind==='farm-forecast'&&r.body.options.resource==='none'));
+document.querySelector('[data-plan="dust-timing"]').click();
+$('dust-plan-mode').value='dust-timing';$('dust-plan-mode').dispatchEvent(new window.Event('change'));
+assert.equal($('dust-plan-second-field').hidden,false);
+assert.equal($('dust-plan-dust').closest('details'),null);
+assert.equal($('dust-plan-dust').value,'33');
+assert($('dust-plan-frost-field').hidden&&$('dust-plan-crafts').disabled);
+input('dust-plan-dust','2');
+assert.equal($('dust-budget').value,'2');
+$('dust-plan-start').click();await tick();await tick();
+assert.ok(requests.some(r=>r.body?.kind==='dust-timing'&&r.body.horizons.join(',')==='42,90'&&r.body.options.dust===2&&r.body.options.frost===0&&r.body.options.crafts===0));
+$('dust-plan-mode').value='resource-plan';$('dust-plan-mode').dispatchEvent(new window.Event('change'));
+assert.equal($('dust-plan-second-field').hidden,true);
+assert.equal($('dust-plan-frost').value,'7');
+assert.equal($('dust-plan-frost-field').hidden,false);
+input('dust-plan-frost','1000');
+const sentBefore=requests.filter(r=>r.body?.kind==='resource-plan').length;
+$('dust-plan-start').click();await tick();
+assert.equal(requests.filter(r=>r.body?.kind==='resource-plan').length,sentBefore);
+input('dust-plan-frost','3');input('dust-plan-dust','0');
+$('dust-plan-crafts').value='1';$('dust-plan-crafts').dispatchEvent(new window.Event('change'));
+$('dust-plan-start').click();await tick();await tick();
+const jointBudget=requests.filter(r=>r.body?.kind==='resource-plan').at(-1).body;
+assert.deepEqual(jointBudget.options,{days:42,daily_resin:180,dust:0,frost:3,crafts:1});
+assert(!jointBudget.horizons);
+assert.equal(savedConfig.dust.budget,0);assert.equal(savedConfig.elixir.budget,3);
+assert.equal(savedConfig.elixir.remaining_by_set[savedConfig.demands.find(d=>d.id===jointBudget.demand_id).profile.set_key],1);
+assert.equal($('elixir-budget').value,'3');assert.equal($('elixir-quota').value,'1');
 const {forecastHTML}=await import(pathToFileURL(path.join(root,'web/longterm.js')));
 const metric={estimate:[0,.1],mc95:[0,.2]};
 const forecast=forecastHTML({options:{days:60,daily_resin:120,samples:128},scope:'期末重塑',limits:'测试',eligible_action_count:1,shortlist_count:1,
@@ -188,6 +335,35 @@ const forecast=forecastHTML({options:{days:60,daily_resin:120,samples:128},scope
  rankings:{efficiency:[{name:'<img src=x>',slot:'flower',cost:1,selected:['atk_'],expected_gain:metric,efficiency:metric,probability:metric}]}}]}, {atk_:'攻击'}, {flower:'花'}, '尘');
 assert.ok(forecast.includes('每尘收益'));assert.ok(forecast.includes('抽样95%区间'));
 assert.ok(forecast.includes('&lt;img'));assert.ok(!forecast.includes('<img'));
+const {timingVerdict,staleReason}=await import(pathToFileURL(path.join(root,'web/dust-strategy.js')));
+for(const [mc95,verdict] of [[[.01,.1],'先刷再用'],[[-.1,-.01],'现在用'],[[-.1,.1],'两种时机差异不明确']]){
+  assert.equal(timingVerdict({wait_minus_now:{mc95}}),verdict);
+}
+const snapshot={id:'account',revision:'original'},conditions={days:42,daily_resin:180};
+const scoped={context:savedConfig,snapshot,options:conditions};
+assert.equal(staleReason(scoped,savedConfig,snapshot,conditions),'');
+const cachedPool=structuredClone(savedConfig);
+cachedPool.demands[0].profile.set_requirement=4;
+cachedPool.demands[0].profile.set_pool=['inactive-a','inactive-b'];
+assert.equal(staleReason(scoped,cachedPool,snapshot,conditions),'');
+assert.ok(staleReason(scoped,savedConfig,{...snapshot,revision:'other'},conditions));
+assert.ok(staleReason(scoped,savedConfig,snapshot,{...conditions,days:65}));
+for(const key of ['budget','points','phase']){
+  const changed=structuredClone(savedConfig);
+  changed.dust[key]++;
+  assert.ok(staleReason(scoped,changed,snapshot,conditions));
+}
+const updated=structuredClone(savedConfig);
+updated.demands[0].profile.artifact_crit_rate_min=71;
+assert.ok(staleReason(scoped,updated,snapshot,conditions));
+const beforeNavigation=requests.filter(r=>r.url==='/api/jobs').length;
+document.querySelector('[data-page="dust"]').click();
+assert.equal($('dust-budget').value,'0');
+document.querySelector('#dust-plan-hint [data-plan-link]').click();
+assert.equal(window.location.hash,'#planning');
+assert.equal($('dust-plan-mode').value,'dust-timing');
+assert.equal(requests.filter(r=>r.url==='/api/jobs').length,beforeNavigation);
+document.querySelector('[data-page="dust"]').click();
 assert.equal(document.querySelectorAll('#page-dust button').length>0,true);
 assert.ok(!$('page-dust').textContent.includes('自动重塑'));
 window.confirm=()=>true;
@@ -254,5 +430,70 @@ $('return-config').click();await tick();await tick();assert.equal(window.locatio
 assert.equal(requests.at(-1).url,'/api/stop');assert.equal($('reconciliation-notice').hidden,false);
 currentState={...currentState,busy:true};await new Promise(r=>setTimeout(r,1750));
 assert.equal($('return-config').disabled,true);
+// Exercise the per-item view even when restoring an old global top-12 report.
+const {createDustUI}=await import(pathToFileURL(path.join(root,'web/dust.js')));
+const dustDraft={dust:{objective:'expected_gain',metadata:{}}};
+const dustUI=createDustUI({$,draft:()=>dustDraft,STAT:{a:'甲',b:'乙',c:'丙',d:'丁'},SLOT:{flower:'花'}});
+const samplePairs=['ab','ac','ad','bc','bd','cd'].map((pair,i)=>({
+  selected:[...pair],expected_gain_lower:i===1?.42:.4,expected_gain_upper:i===1?.42:.4,
+  probability_lower:.2,probability_upper:.2
+}));
+const sampleItem={id:'sample:1',set_label:'套装',slot:'flower',name:'样本',special:'ordinary',initial_exact:true,
+  substats:[4,1,0,0].map((weight,i)=>({key:'abcd'[i],weight})),recorded_initials:{a:5.25},pair_comparison:samplePairs};
+const sampleReport={options:{budget:2,points:0,phase:0},rankings:{},baseline:[8,8],inventory:[
+  sampleItem,{...sampleItem,id:'sample:2',special:'defined',pair_comparison:[samplePairs[0]]},
+  {...sampleItem,id:'sample:3',error:'请核对锁定词条',pair_comparison:undefined}]};
+dustUI.render(sampleReport);
+assert.equal($('dust-pair-compare').hidden,false);
+assert.equal($('dust-pair-table').querySelectorAll('tbody tr').length,6);
+assert.ok($('dust-pair-table').querySelector('tbody tr').textContent.includes('甲＋丙'));
+assert.ok($('dust-pair-table').textContent.includes('权重最高'));
+$('dust-pair-item').value='sample:2';$('dust-pair-item').onchange();
+assert.equal($('dust-pair-table').querySelectorAll('tbody tr').length,1);
+$('dust-pair-item').value='sample:3';$('dust-pair-item').onchange();
+assert.equal($('dust-pair-table').textContent,'请核对锁定词条');
+dustUI.render({...sampleReport,inventory:[{...sampleItem,pair_comparison:undefined}]});
+assert.ok($('dust-pair-compare').hidden);
+window.ArtifactWorkbench.showPage('inventory');
+currentState={busy:false,can_stop:false,job:null,timings:[]};
+await new Promise(r=>setTimeout(r,1750));
+const chosenBeforeGG=$('snapshot').value;
+$('inventory-gg').click();await tick();
+assert.deepEqual(requests.filter(r=>r.url==='/api/jobs').at(-1).body,{kind:'gg-import'});
+assert.equal(window.location.hash,'#inventory');
+currentState={busy:true,can_stop:true,job:{kind:'gg-import',id:'gg-job',status:'running',started:Date.now()/1000,logs:[JSON.stringify({phase:'gg_listening',message:'监听已就绪'})]}};
+await new Promise(r=>setTimeout(r,1750));
+assert.ok($('inventory-gg-status').textContent.includes('监听已就绪'));assert.equal($('inventory-gg-stop').hidden,false);
+$('inventory-gg-stop').click();await tick();
+assert.deepEqual(requests.filter(r=>r.url==='/api/stop').at(-1).body,{kind:'gg-import',job_id:'gg-job'});
+currentState={busy:false,job:{...currentState.job,status:'stopped',finished:Date.now()/1000,result:{status:'stopped'}}};
+await new Promise(r=>setTimeout(r,1750));assert.equal($('snapshot').value,chosenBeforeGG);
+$('inventory-gg').click();await tick();
+bootstrap.catalog.snapshots.unshift({id:'gg-snapshot',date:'01-01 00:01',source:'import',label:'GG 精确导入',five_star:10});
+currentState.job={...currentState.job,status:'completed',result:{kind:'gg-import',status:'completed',snapshot_id:'gg-snapshot',five_star:10,full_roll_history:9,mature:5}};
+await new Promise(r=>setTimeout(r,1750));assert.equal($('snapshot').value,'gg-snapshot');
+assert.equal($('fresh-scan').checked,false);assert.ok($('inventory-gg-status').textContent.includes('9 件带完整档位'));
+$('inventory-snapshot').value=chosenBeforeGG;$('inventory-snapshot').dispatchEvent(new window.Event('change'));
+await new Promise(r=>setTimeout(r,1750));assert.equal($('snapshot').value,chosenBeforeGG);
 await window.ArtifactWorkbench.flushDraft();window.ArtifactWorkbench.dispose();dom.window.close();
+// Check the non-blocking notification in a new document with the user's opt-in.
+const {installUpdateCheck}=await import(pathToFileURL(path.join(root,'web/updates.js')));
+const versionDOM=new JSDOM(html,{url:base});
+globalThis.document=versionDOM.window.document;
+let answer;
+const initialVersion={current:'v1.9.1',enabled:true,status:'unchecked'};
+installUpdateCheck({initial:initialVersion,api:async (path,payload)=>{
+  assert.equal(path,'/api/updates');assert.equal(payload.action,'startup');
+  return new Promise(resolve=>{answer=resolve;});
+}});
+assert.ok($('version-panel').hidden&&$('version-banner').hidden);
+answer({...initialVersion,status:'available',latest:'v1.10.0',checked:1700000000});
+await tick();
+assert.ok(!$('version-banner').hidden&&$('version-panel').hidden);
+assert.ok($('version-view').textContent.includes('v1.10.0'));
+$('version-view').click();
+assert.ok($('version-banner').hidden&&!$('version-panel').hidden);
+assert.equal($('version-link').href,'https://github.com/SiriYu-2001/genshin-artifact-enhancer/releases/tag/v1.10.0');
+assert.equal($('version-link').rel,'noopener noreferrer');
+versionDOM.window.close();
 console.log('DOM checks passed: 112 existing controls, guide navigation, accessible state, CSS parsing, advanced validation, saved settings, recommendation rendering and metadata editing. No game job launched.');

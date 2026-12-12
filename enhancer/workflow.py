@@ -11,6 +11,10 @@ from .batch import save
 
 
 def fresh_scan(scope='all'):
+    from .execution_backend import selected
+    if selected(ROOT)=='bgi':
+        from .bgi_backend import scan_inventory
+        return scan_inventory(scope)
     from .good_backend import scan_inventory
     return scan_inventory(scope)
 
@@ -65,6 +69,8 @@ def legacy_fresh_scan():
 
 
 def start(profile_path,ownership,scan=None):
+    from .execution_backend import require_supported
+    require_supported(ROOT,'start')
     profile=Profile.load(profile_path)
     profile.data['allowed_equipped_characters']=['*'] if ownership=='borrow' else profile.data['character_aliases']
     manifest=ROOT/'runtime/active-batch.json'

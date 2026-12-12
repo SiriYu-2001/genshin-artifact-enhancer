@@ -103,6 +103,27 @@ class ElixirUI(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'归属可能过期'):backend.submit({'kind':'elixir','config_id':saved['id'],'demand_id':'odetta'})
                 proc.assert_not_called()
 
+    def test_dust_history_is_scoped_to_config_demand_snapshot_and_actual_set(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp);backend=Backend(root)
+            saved=backend.save_config({'config':config()})
+            cfg=saved['config'];profile=cfg['demands'][0]['profile'];key=profile['set_key']
+            query=(saved['id'],'odetta','inventory',profile['character'],key)
+            for job_id,demand in [('older','odetta'),('newer','wood')]:
+                path=root/'runtime/ui/jobs'/job_id;path.mkdir(parents=True)
+                request={'demand_id':demand,'snapshot':{'id':'inventory'}}
+                if demand=='wood':request['config_id']=saved['id']
+                else:
+                    (path/'config').mkdir();save(path/'config/config.json',cfg)
+                save(path/'job.json',{'id':job_id,'kind':'dust','status':'completed','request':request})
+                save(path/'result.json',{'kind':'dust','character':profile['character'],'set_label':profile['set_label']})
+            reopened=Backend(root)
+            self.assertEqual(reopened.latest_elixir('dust',scope=query)['job_id'],'older')
+            self.assertEqual(reopened.latest_elixir('dust',scope=(query[0],'wood',*query[2:]))['job_id'],'newer')
+            for index,wrong in enumerate(['different-config','unseen-role','different-inventory','other-character','other-set']):
+                scope=list(query);scope[index]=wrong
+                self.assertIsNone(reopened.latest_elixir('dust',scope=scope))
+
     def test_latest_report_survives_other_jobs_and_backend_restart(self):
         with TemporaryDirectory() as tmp:
             root=Path(tmp);d=root/'runtime/ui/jobs/old';d.mkdir(parents=True)

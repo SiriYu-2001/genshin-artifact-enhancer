@@ -14,7 +14,10 @@ def _main():
     output=Path(request['output']);kind=request['kind']
     job_started=time.time();data=None;result=None
     try:
-        if kind=='scan':
+        if kind=='gg-import':
+            from .gg_capture import collect
+            result=collect(ROOT,output.parent,lambda x:print(json.dumps(x,ensure_ascii=False),flush=True))
+        elif kind=='scan':
             from .workflow import fresh_scan
             scan=fresh_scan(request.get('scope','current'))
             import hashlib
@@ -34,18 +37,56 @@ def _main():
             from .equipment_recovery import retry_equipment
             result=retry_equipment(allow_borrow=request.get('allow_borrow',False))
         elif kind=='backend-check':
-            from .good_backend import ensure_backend,REVISION
-            client=ensure_backend()
-            result={'status':'completed','backend':'GOODScanner','revision':REVISION,'game_input':False,
-                    'health':client.request('GET','/health')}
+            from .execution_backend import selected
+            if selected(ROOT)=='bgi':
+                from .bgi_backend import BgiClient
+                client=BgiClient();client.verify_deployment();connection=client.connection()
+                if connection.get('state')!='ready':raise RuntimeError('BGI 尚未连接，请在调度器运行 ArtifactWorkbenchBGI 配置组')
+                result={'status':'completed','backend':'BGI','game_input':False,'health':connection}
+            else:
+                from .good_backend import ensure_backend,REVISION
+                client=ensure_backend()
+                result={'status':'completed','backend':'GOODScanner','revision':REVISION,'game_input':False,
+                        'health':client.request('GET','/health')}
         elif kind=='reconcile':
             from .good_enhancement import main as reconcile
             result=reconcile(reconcile_only=True)
+        elif kind=='reshape-guide':
+            from .reshape_guide import run
+            from .guide_notice import GuideNotice
+            notice=GuideNotice(request.get('show_notice',True))
+            display={}
+            def guide_event(event):
+                display['latest']=event
+                if event['stage'] in ('ready','compare','settled','progress_changed','cancelled'):
+                    display[event['stage']]=event
+                save(output.parent/'guide-event.json',display)
+                notice.update(event)
+                print(json.dumps({'phase':'dust_guide',**event},ensure_ascii=False),flush=True)
+            try:result=run(ROOT,request,guide_event)
+            finally:notice.close()
+        elif kind=='reshape-watch':
+            from .reshape_observer import watch
+            result=watch(request['config'],request['snapshot'],request['demand_id'],request['options'],
+                         ROOT/'runtime/reshape-sessions'/(request['session_id']+'.sqlite3'),policy=request['policy'])
+        elif kind=='farm-forecast':
+            from .farm_forecast import calculate
+            result=calculate(request['config'],request['snapshot'],request['demand_id'],request['options'],
+                             lambda x:print(json.dumps(x,ensure_ascii=False),flush=True))
+        elif kind=='dust-timing':
+            from .dust_timing import calculate
+            result=calculate(request['config'],request['snapshot'],request['demand_id'],request['options'],
+                             request['horizons'],lambda event:print(json.dumps(event,ensure_ascii=False),flush=True))
+        elif kind=='resource-plan':
+            from .resource_plan import calculate
+            result=calculate(request['config'],request['snapshot'],request['demand_id'],request['options'],
+                             lambda x:print(json.dumps(x,ensure_ascii=False),flush=True),
+                             session=ROOT/'runtime/reshape-sessions'/(request['session_id']+'.sqlite3') if request.get('session_id') else None)
         elif kind in ('elixir','dust'):
             if kind=='elixir':from .elixir_report import calculate
             else:from .dust_report import calculate
             result=calculate(request['config'],request['snapshot'],request['demand_id'],
-                             lambda x:print(json.dumps(x,ensure_ascii=False),flush=True))
+                             lambda x:print(json.dumps(x,ensure_ascii=False),flush=True),immediate=True)
         elif kind=='equip':
             from .equip import apply
             s=request['snapshot']
@@ -105,20 +146,24 @@ def _main():
             if equipment.get('loadouts'):
                 if 'report' in failure:failure['equipment']=equipment
                 else:failure['loadouts']=equipment['loadouts']
-        failure.update(status='stopped' if stop_requested(ROOT) else 'failed',error=str(exc))
+        stopped=(output.parent/'stop.signal').exists() if kind=='gg-import' else stop_requested(ROOT)
+        failure.update(status='stopped' if stopped else 'failed',error=str(exc))
         save(output,failure)
         raise
 
 
 def main():
     request=json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
-    if request['kind'] not in ('scan','start','resume','equip','retry-equip','backend-check','reconcile'):
+    if request['kind'] not in ('scan','start','resume','equip','retry-equip','backend-check','reconcile','reshape-guide'):
         return _main()
     from .game_lease import GameLease
     try:
         with GameLease():
-            from .good_backend import prepare_game_job
-            prepare_game_job(ROOT)
+            from .execution_backend import selected,require_supported
+            require_supported(ROOT,request['kind'])
+            if selected(ROOT)=='goodscanner':
+                from .good_backend import prepare_game_job
+                prepare_game_job(ROOT)
             return _main()
     except Exception as exc:
         output=Path(request['output'])

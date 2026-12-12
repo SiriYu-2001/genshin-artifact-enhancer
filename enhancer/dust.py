@@ -16,6 +16,14 @@ from .elixir import upgrade_counts,roll_sums,other_distribution,tail_metrics,tar
 COST={'flower':1,'plume':1,'sands':2,'goblet':2,'circlet':2}
 
 
+class NoMatureBuild(ValueError):
+    """The inventory is valid but has no complete build under this profile."""
+
+
+class NoComplement(ValueError):
+    """No four other slots can complete the set with this item."""
+
+
 def transition(points,phase,cost):
     if any(isinstance(v,bool) or not isinstance(v,int) for v in (points,phase,cost)) or points not in range(6) or phase not in range(3) or cost not in (1,2):
         raise ValueError('Invalid dust pity state')
@@ -36,6 +44,15 @@ def stat_bases(key,value,exact=False,initial=None):
     return rows
 
 
+def observed_bases(stat, initial=None):
+    if stat.verified_rolls:
+        first = stat.verified_rolls[0]
+        if initial is not None and initial != first:
+            return {}
+        return {len(stat.verified_rolls)-1:(first,)}
+    return stat_bases(stat.key,stat.value,stat.exact,initial)
+
+
 def infer_bases(artifact,metadata=None):
     artifact.validate();metadata=metadata or {}
     if artifact.level!=20:raise ValueError('重塑只适用于+20五星圣遗物')
@@ -46,7 +63,7 @@ def infer_bases(artifact,metadata=None):
     if any(v not in ROLLS[k] for k,v in initial.items()):raise ValueError('初始值必须是该属性的合法单次档位')
     rolls=metadata.get('upgrade_rolls')
     if rolls is not None and (isinstance(rolls,bool) or rolls not in (4,5)):raise ValueError('随机强化次数只能是4或5')
-    possibilities=[stat_bases(s.key,s.value,s.exact,initial.get(s.key)) for s in artifact.stats]
+    possibilities=[observed_bases(s,initial.get(s.key)) for s in artifact.stats]
     collected={}
     for counts in product(*(p.keys() for p in possibilities)):
         n=sum(counts)
@@ -61,9 +78,9 @@ class DustAdvisor:
     def __init__(self,pool,profile):
         if profile.data.get('set_requirement')!=4 or profile.data.get('normalization')!='mean_roll':raise ValueError('仅支持平均词条评分与4+1')
         self.profile=profile;self.inventory=CappedInventory(pool,profile)
-        if self.inventory.baseline is None:raise ValueError('缺少完整+20基准配装')
+        if self.inventory.baseline is None:raise NoMatureBuild('缺少完整+20基准配装')
 
-    def evaluate(self,artifact,metadata=None):
+    def evaluate(self,artifact,metadata=None,*,four_line_only=False):
         metadata=metadata or {}
         hypotheses=infer_bases(artifact,metadata)
         keys=tuple(s.key for s in artifact.stats)
@@ -73,7 +90,10 @@ class DustAdvisor:
         if artifact.special!='ordinary' and selected is None:raise ValueError('定制状态未知，或定制件缺少锁定词条；请核验来源数据及游戏自动选中的两条')
         pairs=[tuple(selected)] if artifact.special!='ordinary' else list(combinations(keys,2))
         complements={b:self.inventory.complement(artifact,b) for b in ('lo','hi')}
-        if not complements['lo'].points:raise ValueError('该物品无法组成满足约束的4+1配装')
+        if not complements['lo'].points:raise NoComplement('该物品无法组成满足约束的4+1配装')
+        if four_line_only and [n for n, _ in hypotheses] != [5]:
+            # Keep base evidence for the item detail, skip all pair convolutions.
+            pairs=[]
         best_hit=max(self.profile.weight(k)*max(ROLLS[k])/MEANS[k] for k in keys)
         upper=max(sum(b.hi*self.profile.weight(k)/MEANS[k] for k,b in bases.items() if k!='critRate_')+
                   (complements['hi'].query(bases.get('critRate_',Bounds(F(0),F(0))).hi+(n*max(ROLLS['critRate_']) if self.inventory.crit_floor and 'critRate_' in keys else F(0)),main_crit(artifact),

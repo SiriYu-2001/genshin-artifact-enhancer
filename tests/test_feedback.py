@@ -39,9 +39,25 @@ class FeedbackTests(unittest.TestCase):
     def test_resolution_failure_is_actionable_and_sends_no_input(self):
         with TemporaryDirectory() as tmp:
             c=GoodClient({'endpoint':'http://127.0.0.1:19265','token':'test'},tmp)
-            c.request=Mock(return_value={'window':{'found':True,'width':2560,'height':1440}})
-            with self.assertRaisesRegex(RuntimeError,'1920×1080.*2560×1440'):c.run('/scan',{},Path(tmp)/'job','scan')
+            c.request=Mock(return_value={'window':{'found':True,'width':2560,'height':1600}})
+            with self.assertRaisesRegex(RuntimeError,'16:9.*2560×1600'):c.run('/scan',{},Path(tmp)/'job','scan')
             self.assertFalse(any(call.args[0]=='POST' for call in c.request.call_args_list))
+
+    def test_reference_geometry_for_game_jobs_and_reshape_rows(self):
+        from enhancer.game_geometry import client_point
+        from enhancer.reshape_guide import ROW_Y
+        with TemporaryDirectory() as tmp:
+            c=GoodClient({'endpoint':'http://127.0.0.1:19265','token':'test'},tmp)
+            for w,h in [(1280,720),(1600,900),(1920,1080),(2560,1440),(3840,2160)]:
+                c.request=Mock(return_value={'window':{'found':True,'width':w,'height':h,'supported':True}})
+                with patch.object(c,'run_submitted',return_value='queued'):
+                    self.assertEqual(c.run('/scan',{},Path(tmp)/'job','scan'),'queued')
+                self.assertEqual(client_point((w,h),960,540),(w//2,h//2))
+            self.assertEqual([client_point((3840,2160),1859,y) for y in ROW_Y],
+                             [(3718,456),(3718,590),(3718,724),(3718,858)])
+            c.request=Mock(return_value={'window':{'found':True,'width':3840,'height':2160,'supported':False}})
+            with self.assertRaisesRegex(RuntimeError,'控制器'):c.run('/scan',{},Path(tmp)/'job','scan')
+            c.request.assert_called_once_with('GET','/workbench')
 
     def test_cancelled_task_does_not_block_a_new_scan(self):
         with TemporaryDirectory() as tmp:

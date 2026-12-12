@@ -67,8 +67,8 @@ def write_summary(run=None):
               "inventory_count_before":initial_count,"inventory_count_after":final_count,
               "inventory_reconciled":final_count is not None and initial_count-final_count==sum(fodder.values())}
     (RUN/"summary.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
-    lines = ["# 木偶圣遗物单件实测结果", "", "本轮只培养一件“止于荣礼的缎彩”，从 +0 到 +20；未自动换装。", "",
-             "条件：影中沉凝的幻灭 4+1；攻击沙、攻击杯、暴伤冠；平均词条计分；圣遗物主、副词条合计暴击率计分上限 44.8%。", "",
+    lines = ["# 圣遗物单件实测结果", "", "根据本地单件任务的记录生成。", "",
+             "评分与主属性约束以本轮任务快照为准。", "",
              "| 模式 | 强化前 | 强化后 | 提升 |", "|---|---:|---:|---:|"]
     for key,label in (("no-borrow","不借用其他角色装备"),("borrow","允许借用其他角色装备")):
         m = modes[key]

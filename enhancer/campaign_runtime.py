@@ -29,6 +29,8 @@ def offline(config,scan,updates=None):
 
 
 def start(config,scan=None):
+    from .execution_backend import require_supported
+    require_supported(ROOT,'start')
     campaign=Campaign.load(config)  # Validate everything before game interaction.
     manifest=ROOT/'runtime/active-batch.json'
     if manifest.exists():

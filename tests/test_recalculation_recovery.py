@@ -18,6 +18,16 @@ import test_good_enhancement
 
 
 class RecalculationRecoveryTests(unittest.TestCase):
+    def test_stopping_read_only_observation_does_not_discard_other_queues(self):
+        with TemporaryDirectory() as temp:
+            b=Backend(Path(temp))
+            b.job={'id':'test','kind':'reshape-guide','status':'running'}
+            process=Mock(poll=Mock(return_value=0))
+            with patch('enhancer.good_backend.stop_owned_backend'),patch('enhancer.job_control.cancel_batch') as cancel:
+                b.finish_stop(process,b.job,True)
+            cancel.assert_not_called()
+            self.assertEqual(b.job['status'],'stopped')
+
     def test_stopped_reconciliation_allows_scan_and_calculation_but_not_consumption(self):
         with TemporaryDirectory() as temp:
             b=Backend(Path(temp));run=b.runtime/'run-stopped';run.mkdir()

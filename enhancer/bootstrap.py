@@ -14,6 +14,7 @@ import numpy as np
 
 from .model import SLOTS,ROLLS,MEANS,UncertainObservation
 from .capped import components,energy_bounds,main_crit
+from .set_rules import bucket_layouts, matches
 
 
 def terminal_samples(a,profile,n=1024):
@@ -38,7 +39,7 @@ def plan(pool,profile,names=None,*,samples=1024,max_nodes=15000,time_limit=6,com
         lookup={a.id:a for a in pool};chosen=[lookup.get(k) for k in committed['items']]
         if (len(chosen)==5 and all(a is not None and profile.allows(a) and not(a.special=='defined' and a.level<20) for a in chosen)
                 and {a.slot for a in chosen}==set(SLOTS) and any(a.level<20 for a in chosen)
-                and sum(a.set_key==profile.data['set_key'] for a in chosen)>=4):
+                and matches(profile.data, chosen)):
             return dict(committed,pending_items=[a.id for a in chosen if a.level<20],committed=True)
     candidates=[];draws={};deferred=[]
     for a in pool:
@@ -58,10 +59,8 @@ def plan(pool,profile,names=None,*,samples=1024,max_nodes=15000,time_limit=6,com
         feasible=(rows[:,2]>=floor-1e-10)&(rows[:,0]+main>=crit_floor-1e-10)
         scores=rows[:,1]+weight*np.minimum(rows[:,0],max(0,cap-main))
         return np.where(feasible,scores,0.),feasible
-    # Largest bucket last makes upper bounds prune earlier. All 4+1 layouts
-    # remain eligible, including a non-set item in any one slot.
-    for off in SLOTS:
-        buckets={s:[a for a in candidates if a.slot==s and (s==off or a.set_key==profile.data['set_key'])] for s in SLOTS}
+    # Largest bucket last makes upper bounds prune earlier.
+    for buckets in bucket_layouts(profile.data, candidates):
         if any(not b for b in buckets.values()):continue
         slots=sorted(SLOTS,key=lambda s:len(buckets[s]))
         for b in buckets.values():b.sort(key=lambda a:float(linear[a.id].mean()),reverse=True)

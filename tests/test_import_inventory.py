@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from enhancer.import_inventory import parse_document,commit_import
+from enhancer.import_inventory import parse_document,commit_import,imported_metadata
 from enhancer.report import load_scan
 from enhancer.ui_server import Backend
 from enhancer.model import Profile
@@ -24,6 +24,60 @@ def document(items=None):
 
 
 class InventoryImportTests(unittest.TestCase):
+    def test_verified_roll_totals_improve_scoring_without_changing_physical_identity(self):
+        from fractions import Fraction
+        from enhancer.good_enhancement import wire
+        from enhancer.loadouts import fingerprint
+        from enhancer.batch import save
+        a=good_artifact()
+        for stat,values in zip(a['substats'],[[3.5,3.11,3.11,3.11,3.11,2.72],[5.18],[18.65],[18.52]]):
+            stat['rolls']=values
+        raw=document([a])
+        rows,summary=parse_document(raw)
+        with TemporaryDirectory() as tmp:
+            scan,_=commit_import(tmp,rows,summary,'case.json',original_good=raw)
+            piece=load_scan(scan)[0][0]
+            self.assertEqual(piece.stats[0].bounds(20).lo,Fraction('18.66'))
+            self.assertEqual(piece.stats[0].bounds(20).hi,Fraction('18.66'))
+            self.assertEqual(wire(piece)['substats'][0]['value'],18.7)
+            child=materialize_snapshot(scan,None,Path(tmp)/'copy')
+            self.assertEqual(load_scan(child)[0][0].stats,piece.stats)
+            for s in rows[0]['substats']:
+                del s['verified_rolls']
+            save(scan/'enhancer-artifacts.json',rows)
+            previous=(scan/'enhancer-artifacts.json').read_bytes()
+            self.assertEqual(load_scan(scan)[0][0],piece)
+            self.assertEqual((scan/'enhancer-artifacts.json').read_bytes(),previous)
+            (scan/'good.json').write_text(raw+' ',encoding='utf8')
+            fallback=load_scan(scan)[0][0]
+            self.assertFalse(fallback.stats[0].verified_rolls)
+            self.assertEqual(fingerprint(piece),fingerprint(fallback))
+            self.assertEqual(wire(piece),wire(fallback))
+
+    def test_old_derived_inventory_only_recovers_unchanged_rows_from_local_original(self):
+        from enhancer.batch import save
+        from test_gg_capture import received
+        raw=received()
+        rows,summary=parse_document(raw)
+        for stat in rows[0]['substats']:
+            del stat['verified_rolls']
+        with TemporaryDirectory() as tmp:
+            runtime=Path(tmp)/'runtime'
+            scan,_=commit_import(runtime,rows,summary,'legacy.json',original_good=raw)
+            child=runtime/'ui/jobs/case/scan-old'
+            child.mkdir(parents=True)
+            save(child/'scan-count.json',{'requested':len(rows)})
+            save(child/'enhancer-artifacts.json',rows)
+            save(child/'snapshot-source.json',{'scan':str(scan)})
+            self.assertTrue(load_scan(child)[0][0].stats[0].verified_rolls)
+            save(child/'reshape-info.json',{'spent':1})
+            rows[0]['computed_roll_hints']={}
+            save(child/'enhancer-artifacts.json',rows)
+            self.assertFalse(load_scan(child)[0][0].stats[0].verified_rolls)
+            save(child/'snapshot-source.json',{'scan':str(child)})
+            self.assertFalse(load_scan(child)[0][0].stats[0].verified_rolls)
+
+
     def test_goodscanner_v3_preview_crafted_alias_units_and_owner(self):
         a=good_artifact(level=0,totalRolls=3,location='Furina',setKey='SilkenMoonsSerenade')
         a['substats']=[{'key':k,'value':v} for k,v in [('critRate_',3.1),('enerRech_',5.2),('eleMas',19)]]
@@ -84,19 +138,53 @@ class InventoryImportTests(unittest.TestCase):
         a['substats'][1]['initialValue']=5.18
         rows,s=parse_document(document([a]));self.assertTrue(s['can_import'])
         self.assertEqual(s['unknown_kind'],1);self.assertEqual(s['unknown_owner'],1)
-        self.assertEqual(rows[0]['import_metadata'],{'upgrade_rolls':5,'initial_values':{'enerRech_':5.18}})
+        self.assertEqual(rows[0]['computed_roll_hints'],{'upgrade_rolls':5,'initial_values':{'enerRech_':5.18}})
         with TemporaryDirectory() as tmp:
             scan,_=commit_import(tmp,rows,s,'unknown.json');artifacts,_,_=load_scan(scan)
             self.assertEqual(artifacts[0].special,'unknown');self.assertTrue(artifacts[0].equipped.startswith('UNKNOWN:'))
             copy=materialize_snapshot(scan,None,Path(tmp)/'copy');self.assertEqual(load_scan(copy)[0][0].special,'unknown')
+            self.assertEqual(imported_metadata(copy),{})
 
     def test_goodscanner_display_initial_values_restore_unique_internal_tiers(self):
         a=good_artifact()
         for stat in a['substats'][1:]:stat['initialValue']=stat['value']
         rows,s=parse_document(document([a]));self.assertTrue(s['can_import'])
-        self.assertEqual(rows[0]['import_metadata']['initial_values'],{'enerRech_':5.18,'eleMas':18.65,'def':18.52})
+        self.assertEqual(rows[0]['computed_roll_hints']['initial_values'],{'enerRech_':5.18,'eleMas':18.65,'def':18.52})
         a['substats'][1]['initialValue']=5.21
         _,s=parse_document(document([a]));self.assertFalse(s['can_import'])
+
+    def test_capture_histories_stay_with_the_item_and_ocr_hints_do_not_fill_gaps(self):
+        a=good_artifact()
+        for stat,rolls in zip(a['substats'],[[3.5,3.11,3.11,3.11,3.11,2.72],[5.18],[18.65],[18.52]]):
+            stat['rolls']=rolls
+        other=deepcopy(a)
+        other['substats'][0]['rolls'].reverse()
+        rows,s=parse_document(document([a,other]));self.assertTrue(s['can_import'],s)
+        with TemporaryDirectory() as tmp:
+            scan,_=commit_import(tmp,rows,s,'GOOD.json')
+            copy=materialize_snapshot(scan,None,Path(tmp)/'copied')
+            meta=imported_metadata(copy)
+            self.assertEqual(meta['copied:1'],{'initial_values':{'critRate_':3.5,'enerRech_':5.18,'eleMas':18.65,'def':18.52},'upgrade_rolls':5})
+            self.assertEqual(meta['copied:2']['initial_values']['critRate_'],2.72)
+        del a['substats'][0]['rolls']
+        a['substats'][0]['initialValue']=3.1
+        rows,s=parse_document(document([a]));self.assertTrue(s['can_import'])
+        self.assertNotIn('critRate_',rows[0]['roll_history_metadata']['initial_values'])
+        self.assertNotIn('upgrade_rolls',rows[0]['roll_history_metadata'])
+
+    def test_capture_rejects_contradictions_and_excludes_pending_from_total(self):
+        a=good_artifact(level=0,totalRolls=3)
+        a['substats']=[{'key':'critRate_','value':3.5,'rolls':[3.5]},
+                       {'key':'enerRech_','value':5.2,'rolls':[5.18]},
+                       {'key':'eleMas','value':19,'rolls':[18.65]}]
+        a['unactivatedSubstats']=[{'key':'def','value':19,'rolls':[18.52]}]
+        rows,s=parse_document(document([a]));self.assertTrue(s['can_import'],s)
+        self.assertEqual(rows[0]['roll_history_metadata']['upgrade_rolls'],4)
+        for change in ({'rolls':[.035]},{'rolls':[3.11]},{'rolls':[3.5,3.5]},{'initialValue':3.1}):
+            bad=deepcopy(a);bad['substats'][0].update(change)
+            self.assertFalse(parse_document(document([bad]))[1]['can_import'])
+        a['totalRolls']=4
+        self.assertFalse(parse_document(document([a]))[1]['can_import'])
 
     def test_duplicate_records_preserved_file_reimport_deduplicated_private_fields_dropped(self):
         rows,s=parse_document(document([good_artifact(),good_artifact()]))

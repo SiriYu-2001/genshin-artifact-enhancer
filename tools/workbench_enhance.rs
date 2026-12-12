@@ -8,6 +8,7 @@ use std::{collections::BTreeMap, path::Path, time::{Duration, Instant}};
 use yas::ocr::ImageToText;
 use crate::scanner::common::{game_controller::GenshinGameController, models::GoodArtifact};
 use super::{models::*, orchestrator::ArtifactManager, ui_actions};
+use super::workbench_entry::{reference_frame, supported_client};
 
 thread_local! {static STRICT_BAG:std::cell::Cell<bool>=const {std::cell::Cell::new(false)};}
 thread_local! {
@@ -56,7 +57,8 @@ pub fn game_window_state()->Value {
         if handles.len()!=1{return json!({"found":false,"count":handles.len(),"supported":false});}
         if let Ok(rect)=yas::utils::get_client_rect(handles[0]) {
             let foreground=unsafe{windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow()} as usize==handles[0] as usize;
-            return json!({"found":true,"width":rect.width,"height":rect.height,"foreground":foreground,"supported":rect.width==1920 && rect.height==1080});
+            return json!({"found":true,"width":rect.width,"height":rect.height,"foreground":foreground,
+                          "supported":supported_client(rect.width,rect.height)});
         }
     }
     json!({"found":false,"supported":false})
@@ -256,7 +258,7 @@ fn parse_level(s:&str)->Option<i32> {
     let re=regex::Regex::new(r"^\s*\+\s*(\d{1,2})\s*$").unwrap();
     re.captures(s).and_then(|c|c[1].parse().ok()).filter(|n| *n<=20)
 }
-fn count(s:&str)->Option<u32> {
+pub(super) fn count(s:&str)->Option<u32> {
     let re=regex::Regex::new(r"^\s*装备强化消耗\s*[（(]\s*(\d{1,2})\s*/\s*15\s*[）)]\s*$").unwrap();
     re.captures(s).and_then(|c|c[1].parse().ok()).filter(|n|*n<=15)
 }
@@ -287,7 +289,8 @@ fn stat_key(label:&str,percent:bool)->Option<&'static str> {
 
 /// Entire authoritative observation is obtained from this one frame.
 pub fn observe_frame(frame:&RgbImage,ocr:&dyn ImageToText<RgbImage>,expected:&Request)->Result<Observation> {
-    ensure!(frame.dimensions()==(1920,1080),"Enhancement requires calibrated 1920x1080");
+    let view=reference_frame(frame)?;
+    let frame=view.as_ref();
     let mut title=text(frame,(138,24,620,45),ocr)?;
     let slot=match expected.artifact.slot_key.as_str(){"flower"=>"生之花","plume"=>"死之羽","sands"=>"时之沙","goblet"=>"空之杯","circlet"=>"理之冠",_=>bail!("Unknown slot")};
     if cn(&title)!=format!("{}{}",slot,cn(&expected.name)){title=gray_text(frame,(138,24,620,45),ocr)?;}
@@ -420,10 +423,11 @@ fn read_current(ctrl:&GenshinGameController,ocr:&dyn ImageToText<RgbImage>,r:&Re
     for _ in 0..4 {
         ensure!(!ctrl.is_cancelled(),"Cancelled");
         let frame=ctrl.capture_game()?;
-        match observe_frame(&frame,ocr,r){
+        let view=reference_frame(&frame)?;
+        match observe_frame(&view,ocr,r){
             Ok(v)=>{
                 if v.material_count==0 && v.level<20 {
-                    if let Err(e)=visible_materials(&frame,0){last=Some((frame,e));yas::utils::sleep(120);continue;}
+                    if let Err(e)=visible_materials(&view,0){last=Some((frame,e));yas::utils::sleep(120);continue;}
                 }
                 return Ok(v)
             },Err(e)=>last=Some((frame,e))
@@ -437,7 +441,8 @@ fn read_current(ctrl:&GenshinGameController,ocr:&dyn ImageToText<RgbImage>,r:&Re
 
 pub fn validate(r:&Request)->Result<()> {
     uuid::Uuid::parse_str(&r.operation_id)?;
-    ensure!(matches!(r.action.as_str(),"open"|"inspect"|"step"|"reconcile"|"leave"),"Unsupported action");
+    ensure!(r.action!="reshape_open" || r.artifact.level==20,"Reshaping requires a level 20 target");
+    ensure!(matches!(r.action.as_str(),"open"|"inspect"|"step"|"reconcile"|"leave"|"reshape_open"),"Unsupported action");
     ensure!(r.artifact.rarity==5 && (0..=20).contains(&r.artifact.level),"Only five-star targets");
     ensure!(!r.name.is_empty() && r.name.chars().count()<40,"Invalid target name");
     ensure!(r.artifact.substats.len()+r.artifact.unactivated_substats.len()==4,"Four known substats required");
@@ -481,7 +486,6 @@ fn matches_observation(o:&Observation,a:&GoodArtifact)->bool {
     o.level==a.level && o.stats==a.substats.iter().chain(a.unactivated_substats.iter()).map(|s|(s.key.clone(),s.value)).collect()
 }
 fn open_target(ctrl:&mut GenshinGameController,manager:&ArtifactManager,r:&Request,ocr:&dyn ImageToText<RgbImage>)->Result<(Observation,GoodArtifact)> {
-    use crate::scanner::{artifact::{ArtifactOcrRegions,ArtifactScanResult,GoodArtifactScanner,GoodArtifactScannerConfig},common::{backpack_scanner::{self,BackpackScanner,BackpackScanConfig,PanelWaitMode,GridEvent,ScanAction},capture_frame::CaptureFrame,grid_voter::GridVoteSchedule}};
     // An already-selected verified target can be resumed without leaving its page.
     if r.source_kind!="unknown" {
         if let Ok(bytes)=std::fs::read(journal_root().join("binding.json")) {
@@ -502,6 +506,14 @@ fn open_target(ctrl:&mut GenshinGameController,manager:&ArtifactManager,r:&Reque
             }
         }
     }
+    let actual=select_bag_target(ctrl,manager,r,ocr)?;
+    ctrl.click_at(1700.0,1018.0);yas::utils::sleep(450);ctrl.move_to(1100.0,650.0);
+    let current=read_current(ctrl,ocr,r)?;
+    ensure!(matches_observation(&current,&r.artifact) && current.material_count==0,"Enhancement entry differs from verified target");
+    Ok((current,actual))
+}
+fn select_bag_target(ctrl:&mut GenshinGameController,manager:&ArtifactManager,r:&Request,ocr:&dyn ImageToText<RgbImage>)->Result<GoodArtifact> {
+    use crate::scanner::{artifact::{ArtifactOcrRegions,ArtifactScanResult,GoodArtifactScanner,GoodArtifactScannerConfig},common::{backpack_scanner::{self,BackpackScanner,BackpackScanConfig,PanelWaitMode,GridEvent,ScanAction},capture_frame::CaptureFrame,grid_voter::GridVoteSchedule}};
     let count=if let Ok((n,_))=BackpackScanner::new(ctrl).read_item_count(ocr){n} else {
         backpack_scanner::open_backpack_to_tab(ctrl,"artifact",1000,350,ocr,false,false)?.0
     };
@@ -523,11 +535,9 @@ fn open_target(ctrl:&mut GenshinGameController,manager:&ArtifactManager,r:&Reque
     // Recheck the selected full panel. Cached positions and earlier frames are hints.
     let actual=read(&CaptureFrame::full(ctrl.capture_game()?)).context("Selected target unreadable")?;
     ensure!(same_identity(&actual,&r.artifact),"Selected artifact changed before opening enhancement");
-    ctrl.click_at(1700.0,1018.0);yas::utils::sleep(450);ctrl.move_to(1100.0,650.0);
-    let current=read_current(ctrl,ocr,r)?;
-    ensure!(matches_observation(&current,&r.artifact) && current.material_count==0,"Enhancement entry differs from verified target");
-    Ok((current,actual))
+    Ok(actual)
 }
+
 #[derive(Clone,Debug,Serialize,PartialEq)]
 #[serde(rename_all="camelCase")]
 pub struct MaterialSettings {pub stage_enabled:bool,pub five_star_enabled:bool}
@@ -546,7 +556,8 @@ fn toggle_state(frame:&RgbImage,y:u32)->Option<bool> {
     None
 }
 pub fn observe_material_settings(frame:&RgbImage,ocr:&dyn ImageToText<RgbImage>)->Result<MaterialSettings> {
-    ensure!(frame.dimensions()==(1920,1080),"Material settings frame size unsupported");
+    let view=reference_frame(frame)?;
+    let frame=view.as_ref();
     let heading=text(frame,(870,276,190,55),ocr)?;
     ensure!(cn(&heading)=="放入设置","Material settings dialog not recognized: {heading:?}");
     let mut stage=text(frame,(601,366,526,48),ocr)?;
@@ -617,6 +628,8 @@ fn verify_settings(ctrl:&mut GenshinGameController,ocr:&dyn ImageToText<RgbImage
     Ok(())
 }
 pub fn visible_materials(frame:&RgbImage,n:u32)->Result<Vec<u32>> {
+    let view=reference_frame(frame)?;
+    let frame=view.as_ref();
     let mut stars=Vec::new();
     for i in 0..n.min(6) {
         let left=(1177.0+i as f64*111.3).round() as u32;let im=crop(frame,(left,898,99,21));
@@ -680,7 +693,8 @@ fn wait_staged(ctrl:&GenshinGameController,ocr:&dyn ImageToText<RgbImage>,r:&Req
     let mut observations=Vec::new();let mut last=String::new();
     while Instant::now()<deadline {
         ensure!(!ctrl.is_cancelled(),"Cancelled before material confirmation");
-        let frame=ctrl.capture_game()?;
+        let raw=ctrl.capture_game()?;
+        let frame=reference_frame(&raw)?;
         match observe_frame(&frame,ocr,r) {
             Ok(o)=>{
                 observations.push(json!(o));
@@ -712,7 +726,8 @@ fn reconcile(ctrl:&GenshinGameController,ocr:&dyn ImageToText<RgbImage>,r:&Reque
     let deadline=Instant::now()+Duration::from_secs(12);let mut last=String::new();
     while Instant::now()<deadline {
         ensure!(!ctrl.is_cancelled(),"Cancelled; confirmation remains pending");
-        let frame=ctrl.capture_game()?;
+        let raw=ctrl.capture_game()?;
+        let frame=reference_frame(&raw)?;
         match observe_frame(&frame,ocr,r) {
             Ok(o) if o.material_count==0 && (o.level==20 || visible_materials(&frame,0).is_ok()) && progressed(before,&o) && o.stats.iter().all(|(k,v)|*v>=before.stats[k]) =>return Ok(o),
             Ok(_)=>last="Result not yet verified".into(),Err(e)=>last=e.to_string(),
@@ -761,6 +776,34 @@ fn execute_inner(ctrl:&mut GenshinGameController,manager:&ArtifactManager,r:&Req
         return Ok(result);
     }
     ensure!(!pending_path.exists(),"Native confirmation pending; reconcile before any input");
+    if r.action=="reshape_open" {
+        let actual=select_bag_target(ctrl,manager,r,&ocr)?;
+        // select_bag_target leaves the exact item selected. Only open its details.
+        // The spend button and the comparison choices are never game inputs here.
+        let raw=ctrl.capture_game()?;
+        let frame=reference_frame(&raw)?;
+        let action=cn(&text(&frame,(1640,984,173,67),&ocr)?);
+        ensure!(matches!(action.as_str(),"强化"|"详情"|"重塑"),"Bag detail button not verified: {action}");
+        ctrl.click_at(1700.,1018.);yas::utils::sleep(550);
+        let mut tab_clicked=false;
+        for _ in 0..8 {
+            let raw=ctrl.capture_game()?;
+            let f=reference_frame(&raw)?;
+            let title=cn(&text(&f,(139,24,540,45),&ocr)?);
+            let slot=match r.artifact.slot_key.as_str() {"flower"=>"生之花","plume"=>"死之羽","sands"=>"时之沙","goblet"=>"空之杯","circlet"=>"理之冠",_=>bail!("Invalid slot")};
+            if title==format!("{}{}",slot,cn(&r.name)) {
+                let action=cn(&text(&f,(1630,988,195,58),&ocr)?);
+                if matches!(action.as_str(),"重塑"|"高阶重塑"|"谕告重塑") {
+                    return Ok(json!({"request":r,"artifact":actual,"preparedPage":"reshape","confirmed":false}));
+                }
+                if !tab_clicked && cn(&text(&f,(125,266,107,64),&ocr)?)=="重塑" {
+                    ctrl.click_at(165.,300.);tab_clicked=true;
+                }
+            }
+            yas::utils::sleep(190);
+        }
+        bail!("重塑页标签或物品标题未核实，已停止定位");
+    }
     if r.action=="open" {
         let (o,actual)=open_target(ctrl,manager,r,&ocr)?;save(&binding,&json!({"artifact":actual,"name":r.name}))?;
         return Ok(json!({"request":r,"observation":o,"artifact":actual,"sourceVerified":true,"confirmed":false}));
@@ -819,6 +862,16 @@ mod stage_tests {
         let mut frame=material_fixture(4,true);
         for x in 5..9{for y in 906..913{frame.put_pixel(1177+x,y,image::Rgb([255,210,40]));}}
         assert!(visible_materials(&frame,1).is_err());
+    }
+    #[test]
+    fn high_resolution_tray_uses_the_same_rarity_guard() {
+        for stars in [4,5] {
+            let source=material_fixture(stars,false);
+            let scaled=image::imageops::resize(&source,3840,2160,image::imageops::FilterType::Nearest);
+            if stars==5 { assert!(visible_materials(&scaled,1).is_err()); }
+            else { assert_eq!(visible_materials(&scaled,1).unwrap(),vec![4]); }
+            assert!(visible_materials(&scaled,0).is_err());
+        }
     }
     #[test] fn connected_icon_tail_keeps_four_star_band_and_rejects_fifth_star(){
         for stars in [4,5] {

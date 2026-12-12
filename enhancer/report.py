@@ -14,6 +14,9 @@ from .model import Artifact, Bounds, InventoryEvaluation, Profile, SLOTS, Stat, 
 def load_scan(directory):
     directory = Path(directory)
     raw = json.loads((directory / "enhancer-artifacts.json").read_text(encoding="utf-8-sig"))
+    if (directory/'import-info.json').is_file() or (directory/'snapshot-source.json').is_file():
+        from .import_inventory import restore_rolls
+        raw = restore_rolls(directory, raw)
     scan_count = json.loads((directory / "scan-count.json").read_text(encoding="utf-8-sig"))["requested"]
     artifacts, names, failures = [], {}, []
     override_path = directory / "ownership-overrides.json"
@@ -52,11 +55,12 @@ def load_scan(directory):
 
 def displayed_score(artifact, profile):
     from .model import MEANS
-    return sum(profile.weight(s.key) * s.value / MEANS[s.key] for s in artifact.stats if not s.pending)
+    return sum(profile.weight(s.key) * s.scoring_value / MEANS[s.key] for s in artifact.stats if not s.pending)
 
 
 def select_build(pool, profile):
-    if profile.data.get("artifact_crit_rate_cap") is not None or profile.data.get("artifact_energy_recharge_min",0) or profile.data.get("artifact_crit_rate_min",0):
+    from .set_rules import pair_pool
+    if pair_pool(profile.data) or profile.data.get("artifact_crit_rate_cap") is not None or profile.data.get("artifact_energy_recharge_min",0) or profile.data.get("artifact_crit_rate_min",0):
         from .capped import CappedInventory
         prepared = CappedInventory(pool, profile)
         lookup = {a.id: a for a in pool}
@@ -96,8 +100,8 @@ def create_report(directory, profile, include_candidates=False):
         bounds = sum((profile.score(a, include_pending=False) for a in scoring), Bounds(F(0), F(0)))
         shown_score = sum(displayed_score(a, profile) for a in build)
         from .capped import main_crit,main_energy
-        total_crit = sum(main_crit(a) + sum(s.value for s in a.stats if s.key == "critRate_" and not s.pending) for a in build)
-        total_energy=sum(main_energy(a)+sum(s.value for s in a.stats if s.key=='enerRech_' and not s.pending) for a in build)
+        total_crit = sum(main_crit(a) + sum(s.scoring_value for s in a.stats if s.key == "critRate_" and not s.pending) for a in build)
+        total_energy=sum(main_energy(a)+sum(s.scoring_value for s in a.stats if s.key=='enerRech_' and not s.pending) for a in build)
         if profile.data.get("artifact_crit_rate_cap") is not None or profile.data.get("artifact_energy_recharge_min",0) or profile.data.get("artifact_crit_rate_min",0):
             from .capped import build_score
             bounds = build_score(scoring, profile)

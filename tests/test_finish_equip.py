@@ -9,6 +9,28 @@ def row(identifier,character,items,status='ready'):
 
 
 class FinishEquipTests(unittest.TestCase):
+    def test_physical_pass_only_reserves_feasible_selected_aliases(self):
+        from enhancer.campaign import Campaign, Demand, allocate
+        from enhancer.finish_equip import allocate_active
+        from enhancer.model import SLOTS
+        from test_campaign import profile,artifact
+        pool=[artifact(f'{owner}-{slot}',slot,strength)
+              for owner,strength in [('high',4),('low',2)] for slot in SLOTS]
+        names={a.id:a.id for a in pool}
+        first=profile('A')
+        first.data['artifact_energy_recharge_min']=300
+        alt=profile('A')
+        alias=profile('other')
+        alias.data['character_aliases']=['A','other']
+        demands=[Demand('outside',profile('C')),Demand('weak',first),Demand('alt',alt),
+                 Demand('alias',alias),Demand('second',profile('B'))]
+        campaign=Campaign(demands,'borrow','independent',[['weak','alt','alias','second'],['outside']],[])
+        result,skipped=allocate_active(pool,campaign,names,0)
+        reference=Campaign([demands[2],demands[4]],'borrow','priority',None,[])
+        self.assertEqual(result,allocate(pool,reference,names))
+        self.assertEqual([s['id'] for s in skipped],['outside','weak','alias'])
+        self.assertFalse(result['conflicts'])
+
     def test_unused_alternative_releases_gear_to_next_character(self):
         from dataclasses import replace
         from enhancer.campaign import Campaign,Demand,allocate

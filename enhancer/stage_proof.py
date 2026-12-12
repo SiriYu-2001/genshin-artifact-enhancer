@@ -16,10 +16,12 @@ def validate_restricted_stage(proof,count,visible):
     # A freshly empty tray populated only by the game's restricted stage-add
     # has known allowed types: <=4-star artifacts and the two EXP items.
     # Exact stock, stack quantities and Mora are not safety preconditions.
-    if (not proof.empty_before or proof.rarity_limit!=4 or not proof.five_star_quick_add_disabled
-            or not proof.stage_add_observed or not proof.settings_evidence):
+    if (proof.empty_before is not True or type(proof.rarity_limit) is not int or proof.rarity_limit != 4
+            or proof.five_star_quick_add_disabled is not True or proof.stage_add_observed is not True
+            or not proof.settings_evidence):
         raise GuardError('Unverified restricted stage provenance')
-    if not 1<=count<=15 or len(visible)!=min(count,6) or any(s not in (1,2,3,4) for s in visible):
+    if (type(count) is not int or not 1 <= count <= 15 or not isinstance(visible, (tuple, list))
+            or len(visible) != min(count, 6) or any(type(s) is not int or s not in (1,2,3,4) for s in visible)):
         raise GuardError('Five-star, unknown or inconsistent visible material')
 
 

@@ -1,20 +1,28 @@
 # Windows 便携版与源码构建
 
-普通用户只下载 Release 的 `ArtifactWorkbench-v1.0.0-windows-x64.zip`，完整解压到有写权限的目录，双击 `ArtifactWorkbench.exe` 并允许 Windows 管理员提示。网页会自动打开。不要只复制 EXE。
+普通用户只下载 Release 的 `ArtifactWorkbench-v1.1.0-windows-x64.zip`，完整解压到有写权限的目录，双击 `ArtifactWorkbench.exe` 并允许 Windows 管理员提示。网页会自动打开。不要只复制 EXE。
 
-Windows 包已包含修改版 GOODScanner、内嵌 OCR 模型、离线游戏映射、ONNX Runtime、Python 和所需运行库；兼容用 yas／霜华文件也随包提供。无需另行下载插件、Python、Node、模型或 Agent，也无需手动启动 GOODScanner GUI。扫描、强化和穿戴统一使用包内 GOODScanner，子进程继承主程序权限。支持 Windows x64、1920×1080、简体中文。
+Windows 包已包含修改版 GOODScanner、内嵌 OCR 模型、离线游戏映射、ONNX Runtime、Python 和所需运行库；兼容用 yas／霜华文件也随包提供。无需另行下载插件、Python、Node、模型或 Agent，也无需手动启动 GOODScanner GUI。扫描、强化和穿戴统一使用包内 GOODScanner，子进程继承主程序权限。支持 Windows x64、16:9 游戏客户区（含 3840×2160）、简体中文。
+
+## 更新提示
+
+在页脚点击「检查更新」，或在右上角打开「版本与更新」。启动时检查默认关闭，开启后每 24 小时最多自动查询一次。仅向 GitHub 请求该公开仓库的正式版信息，在本机比较，不上传本地配置、库存、设备标识或版本号。GitHub 会收到正常请求携带的来源 IP。不能联网时仍可使用离线功能。程序不会自动安装新版本。
 
 ## 使用顺序
 
 1. 在“库存导入”选择 GOOD／莫娜 JSON，或进入游戏“背包 → 圣遗物”后扫描。默认扫描当前筛选；扫描全部会清空筛选。
 2. 在“角色与预设”填写主属性、评分、暴击计分封顶及圣遗物额外充能下限。
-3. 先计算配装，再按需强化或穿戴。霜／尘页只提供建议，不消耗资源。
+3. 先计算配装，再按需强化或穿戴。定制和重塑均由玩家确认消耗。独立工坊可按重塑推荐卡定位物品并选择词条。
 
 扫描和强化会先确认已进入背包圣遗物网格，换装会先确认角色页。可从大世界、背包、普通角色页进入，已识别的圣遗物详情或替换列表会逐层退出。筛选面板和无法确认的弹窗需手动关闭。核对上次强化时应停在原目标的强化页。
 
 任务开始时程序会尝试聚焦游戏。运行期间请保持游戏前台；失焦会停止输入并提示处理方法。Win 是中断键，不要用它切回游戏。备用快捷键以网页显示为准。程序永不使用五星圣遗物作强化素材。
 
 配置数据库为 `runtime/ui/workbench.sqlite3`，配装库为 `runtime/loadouts/library.json`。升级前退出旧版并备份整个 runtime，再迁移到新目录。公开 ZIP 不包含 runtime；不要把使用后的整个目录公开上传。
+
+## 个人数据
+
+用「导入培养配置」打开随包的 `examples/12-builds.json` 即可加载 12 项多角色示例。该文件不绑定库存。GG 精确导入是可选项，需要正常登录游戏。请等监听就绪再启动游戏，进入大世界后等待工坊校验。GOOD 原始文件、操作记录和重塑证据只存本机。不要分享已经运行过的程序目录。
 
 ## 开发者构建
 
@@ -23,7 +31,9 @@ Windows 包已包含修改版 GOODScanner、内嵌 OCR 模型、离线游戏映�
 GOODScanner 固定上游 `bffc4aad040eac0bb5f10c8b0b2ef86121fb29b5`。解压到 vendor/goodscanner，使用 Rust nightly 和 MSVC C++ 工具链：
 
 ```powershell
-cargo build --manifest-path vendor/goodscanner/Cargo.toml --release --locked --offline -p genshin_scanner --bin workbench_goodscanner
+Push-Location vendor/goodscanner
+cargo build --release --locked --offline -p genshin_scanner --bin workbench_goodscanner
+Pop-Location
 ```
 
 从未经修改的固定上游开始时，使用 tools/patch_goodscanner.py，它会依次应用强化、反馈、换装和失焦保护补丁。yas 对应源码解压到 vendor/yas，编译 yas_artifact 与 yas_readonly。公开二进制通过 --remap-path-prefix 清除本机构建路径。
@@ -33,10 +43,10 @@ cargo build --manifest-path vendor/goodscanner/Cargo.toml --release --locked --o
 ```powershell
 python -m pip install -r requirements.txt
 python -m pip install pyinstaller==6.22.3
-python tools/build_windows.py --goodscanner-bin vendor/goodscanner/target/release/workbench_goodscanner.exe
+python tools/build_windows.py --version v1.1.0 --goodscanner-bin vendor/goodscanner/target/release/workbench_goodscanner.exe
 ```
 
-构建器还需要兼容 yas 产物、bin/cocogoat-control.exe 和 onnxruntime.dll；可用 --yas-bin-dir、--frostflake 指定来源。成品 Windows ZIP 已包含这些文件。构建器不复制 runtime，并拒绝覆盖已有输出目录。
+构建器还需要兼容 yas 产物、bin/cocogoat-control.exe 和 onnxruntime.dll；可用 --yas-bin-dir、--frostflake 指定来源。GG 精确导入依赖固定版本 GGScanner v2026.11.27。可从本次 Windows 包的 bin/ggcapture 取得经校验的程序、ONNX Runtime 和公开映射，或用 --ggcapture-dir 指定相同版本的目录。摘要见 enhancer/gg_capture.py。成品 Windows ZIP 已包含这些文件。构建器不复制 runtime，并拒绝覆盖已有输出目录。
 
 ## 验证
 

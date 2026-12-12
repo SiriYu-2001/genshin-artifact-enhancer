@@ -91,11 +91,17 @@ def recover_orphaned_jobs(runtime):
     import psutil
     from .batch import save
     runtime=Path(runtime);found=False
+    for marker in (runtime/'ui/jobs').glob('*/gg-cleanup-needed'):
+        from .gg_capture import clean_job_files
+        marker.unlink(missing_ok=True)
+        clean_job_files(marker.parent)
     for path in (runtime/'ui/jobs').glob('*/job.json'):
         try:job=json.loads(path.read_text(encoding='utf-8'))
         except (ValueError,OSError):continue
         if job.get('status')!='running':continue
-        found=True;(runtime/'stop.signal').touch();(path.parent/'stop.signal').touch()
+        found=True
+        if job.get('kind')!='gg-import':(runtime/'stop.signal').touch()
+        (path.parent/'stop.signal').touch()
         try:
             process=psutil.Process(job['worker_pid']);args=process.cmdline()
             expected=str((path.parent/'request.json').resolve())
@@ -104,7 +110,11 @@ def recover_orphaned_jobs(runtime):
                     try:child.kill()
                     except psutil.Error:pass
                 process.kill()
+                if job.get('kind')=='gg-import':process.wait(timeout=5)
         except (psutil.Error,KeyError,ValueError):pass
+        if job.get('kind')=='gg-import':
+            from .gg_capture import clean_job_files
+            clean_job_files(path.parent)
         job.update(status='stopped',stop_requested=True,finished=time.time(),restart_recovered=True);save(path,job)
     active=runtime/'active-batch.json'
     if active.exists():

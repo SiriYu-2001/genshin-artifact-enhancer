@@ -8,6 +8,7 @@ import re
 from .batch import save
 from .model import MEANS
 from .sets import SET_LABELS
+from .set_rules import pair_pool
 
 MAINS={'flower':['hp'],'plume':['atk'],'sands':['atk_','hp_','def_','eleMas','enerRech_'],
        'goblet':['atk_','hp_','def_','eleMas','physical_dmg_','pyro_dmg_','hydro_dmg_','cryo_dmg_','electro_dmg_','anemo_dmg_','geo_dmg_','dendro_dmg_'],
@@ -40,8 +41,13 @@ def validate(data):
         p=entry.get('profile',{})
         for key in ('character','name'):
             if not isinstance(p.get(key),str) or not p[key].strip() or len(p[key])>100:raise ValueError('角色和用途名称不能为空')
-        if p.get('set_key') not in SET_LABELS:raise ValueError('请选择已支持的套装')
-        if p.get('set_requirement',4)!=4:raise ValueError('当前支持4+1套装，2+2尚未实现')
+        pool=pair_pool(p)
+        if pool:
+            # Keep the last four-piece selection for switching back in the editor.
+            if p.get('set_key') not in SET_LABELS:p['set_key']=pool[0]
+        else:
+            if p.get('set_key') not in SET_LABELS:raise ValueError('请选择已支持的套装')
+            p.pop('set_pool',None)
         for slot,options in MAINS.items():
             values=p.get('main_stats',{}).get(slot)
             if not isinstance(values,list) or not values or any(v not in options for v in values):raise ValueError(f'{slot} 主属性无效或未选择')
@@ -57,7 +63,7 @@ def validate(data):
         if not isinstance(aliases,list) or any(not isinstance(a,str) or not a.strip() or len(a)>50 for a in aliases):raise ValueError('角色别名无效')
         p['character_aliases']=list(dict.fromkeys([p['character'],*aliases]))
         if p.get('reserved_ids'):raise ValueError('可视化配置暂不支持跨扫描保留ID；请使用原命令行配置，避免保留规则失效')
-        p.update(set_label=SET_LABELS[p['set_key']],set_requirement=4,normalization='mean_roll',
+        p.update(set_label=SET_LABELS[p['set_key']],set_requirement=p.get('set_requirement',4),normalization='mean_roll',
                  target_rarity=5,baseline_level=20,reserved_ids=[],auto_equip=False,
                  allowed_equipped_characters=['*'] if d['equipment']=='borrow' else p['character_aliases'])
         entry['profile']=p
@@ -106,11 +112,13 @@ def materialize_snapshot(scan,updates,output):
         a=latest[f'{scan.name}:{row["index"]}']
         row['level']=a.level
         row['enhancement_kind']=a.special;row['special']=a.special=='defined'
-        row['substats']=[{'key':s.key,'value':float(s.value),'pending':s.pending} for s in a.stats]
+        row['substats']=[s.observed_fields() for s in a.stats]
         row['equip_raw']=a.equipped.removeprefix('UNKNOWN:') if a.equipped.startswith('UNKNOWN:') else a.equipped+'已装备' if a.equipped else ''
     output.mkdir(parents=True,exist_ok=True)
     save(output/'enhancer-artifacts.json',raw)
-    save(output/'scan-count.json',{'requested':coverage['requested']})
+    count=json.loads((scan/'scan-count.json').read_text(encoding='utf-8-sig'))
+    count['game_scan_verified']=False
+    save(output/'scan-count.json',count)
     save(output/'snapshot-source.json',{'scan':str(scan.resolve()),'updates':str(updates) if updates else None,
                                       'note':'Reuse of recorded inventory, not a new game scan'})
     return output

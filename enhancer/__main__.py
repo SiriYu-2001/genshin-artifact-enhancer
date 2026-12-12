@@ -17,6 +17,22 @@ from .controller import ensure_controller
 def main():
     parser=argparse.ArgumentParser(description="Local yas/Frostflake artifact experiment; no LLM service")
     commands=parser.add_subparsers(dest="command",required=True)
+    joint=commands.add_parser('resource-plan',help='单角色本期霜尘联合规划，只计算')
+    watch=commands.add_parser('reshape-watch',help='只读观察手动重塑并更新本轮建议')
+    exact=commands.add_parser('resource-benchmark',help='小预算霜尘精确枚举对照')
+    exact.add_argument('--output',type=Path)
+    for cmd in (joint,watch):
+        cmd.add_argument('--config',type=Path,required=True,help='工坊已编译的配置目录')
+        cmd.add_argument('--scan',type=Path,required=True,help='已导入或扫描的库存目录')
+        cmd.add_argument('--updates',type=Path)
+        cmd.add_argument('--demand',required=True)
+        cmd.add_argument('--options',type=Path,help='联合预算、四词条和刷取参数 JSON')
+    joint.add_argument('--output',type=Path)
+    joint.add_argument('--session',type=Path,help='按同一观察会话已核实的余额和库存重新规划')
+    watch.add_argument('--session',type=Path,required=True,help='本轮观察的本地 SQLite 文件')
+    watch.add_argument('--replay',type=Path,nargs='+',help='按顺序回放原始 16:9 游戏帧')
+    watch.add_argument('--once',action='store_true',help='只观察一个实时画面')
+    watch.add_argument('--policy',choices=('joint','greedy_after_farming'),default='joint',help='可沿用联合规划报告的 recommended_policy')
     commands.add_parser('controller-check',help='Verify packaged controller startup without game input')
     ui=commands.add_parser('ui',help='Open the local artifact control panel')
     ui.add_argument('--port',type=int,default=8766)
@@ -49,6 +65,25 @@ def main():
     commands.add_parser("stop",help="Stop the local controller")
     commands.add_parser("summary",help="Reproduce the prepared run report without game input")
     args=parser.parse_args()
+    if args.command in ('resource-plan','resource-benchmark','reshape-watch'):
+        if args.command=='resource-benchmark':
+            from .resource_benchmark import benchmark
+            result=benchmark()
+        else:
+            options=json.loads(args.options.read_text(encoding='utf-8-sig')) if args.options else {}
+            snapshot={'path':str(args.scan),'updates':str(args.updates) if args.updates else None}
+            if args.command=='reshape-watch':
+                from .reshape_observer import watch
+                watch(args.config,snapshot,args.demand,options,args.session,args.replay,args.once,policy=args.policy)
+                return
+            from .resource_plan import calculate
+            result=calculate(args.config,snapshot,args.demand,options,session=args.session)
+        if args.output:
+            args.output.parent.mkdir(parents=True,exist_ok=True)
+            from .batch import save
+            save(args.output,result)
+        else:print(json.dumps(result,ensure_ascii=False,indent=2))
+        return
     if args.command=='controller-check':
         ensure_controller()
         from .controller import controller_ready,read_session

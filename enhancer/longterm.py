@@ -7,6 +7,7 @@ Float Pareto DP solves 4+1 exactly within each sampled inventory; no LLM/I/O.
 """
 from copy import deepcopy
 import hashlib
+from functools import lru_cache
 import math
 import numpy as np
 
@@ -64,6 +65,17 @@ def pareto(rows, cap, energy_floor=0, crit_floor=0):
     return np.asarray(result).reshape(-1,3)
 
 
+@lru_cache(maxsize=2048)
+def _merge_small(left, right, cap, energy_floor, crit_floor):
+    """Identical numeric frontiers recur across slots, trials and lookahead branches."""
+    dim = 4 if energy_floor else 3
+    a = np.frombuffer(left, dtype=np.float64).reshape(-1, dim)
+    b = np.frombuffer(right, dtype=np.float64).reshape(-1, dim)
+    rows = pareto((a[:, None, :] + b[None, :, :]).reshape(-1, dim), cap, energy_floor, crit_floor)
+    rows.setflags(write=False)
+    return rows
+
+
 class Inventory:
     """Small numeric projection of the existing exact-rational inventory DP."""
     def __init__(self, base, future, cap, weight, energy_floor=0, crit_floor=0):
@@ -86,7 +98,12 @@ class Inventory:
             for s in SLOTS:
                 if s==slot:continue
                 bucket=self.buckets[s,s!=off]
-                rows=pareto((rows[:,None,:]+bucket[None,:,:]).reshape(-1,self.dim),self.cap,self.energy_floor,self.crit_floor)
+                # Cache only small products. Larger ER frontiers have variable
+                # memory requirements and are evaluated directly.
+                if len(rows) <= 128 and len(bucket) <= 128 and len(rows)*len(bucket) <= 512:
+                    rows = _merge_small(rows.tobytes(), bucket.tobytes(), self.cap, self.energy_floor, self.crit_floor)
+                else:
+                    rows=pareto((rows[:,None,:]+bucket[None,:,:]).reshape(-1,self.dim),self.cap,self.energy_floor,self.crit_floor)
                 if not len(rows):break
             result.extend(rows)
         answer=pareto(result,self.cap,self.energy_floor,self.crit_floor);self.cache[key]=answer
@@ -220,6 +237,7 @@ def dust_samples(profile,artifact,pair,metadata,g,n,seed):
 
 def shortlist(result):
     """Explicit finite shortlist: top 3 per slot per immediate metric, union."""
+    if result['kind']=='farm-forecast':return [],0
     candidates=(result['single_actions'] if result['kind']=='elixir' else result['actions'])
     candidates=[a for a in candidates if a['cost']<=result['options']['budget']]
     if result['kind']=='elixir' and result['remaining']==0:candidates=[]
@@ -262,7 +280,7 @@ def calculate(pool,profile,result,options,metadata=None,progress=lambda x:None):
             draws.append([[samples,samples]])
         else:
             artifact=lookup[a['id']]
-            draws.append(dust_samples(profile,artifact,a['selected'],metadata.get(a['fingerprint'],{}),a['next_state']['guarantee'],n,actionseed))
+            draws.append(dust_samples(profile,artifact,a['selected'],metadata.get(a['id'],{}),a['next_state']['guarantee'],n,actionseed))
     # bounds x horizon x paths; action deltas use paired future worlds.
     natural=np.zeros((2,len(days),n)); slotgain=np.zeros((2,len(days),5,n))
     gains=np.zeros((len(actions),2,len(days),n));targetg=np.zeros_like(gains)

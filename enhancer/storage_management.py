@@ -37,7 +37,7 @@ def inspect(runtime, days=0):
             stat=path.stat();rel=path.relative_to(root)
             group='screenshots' if path.suffix.lower()=='.png' else 'database' if name.startswith('workbench.sqlite3') else 'records'
             sizes[group]=sizes.get(group,0)+stat.st_size
-            if name in ('pending.json','equip-pending.json'):blocked.append('有尚未确认的操作记录')
+            if name in ('pending.json','equip-pending.json','dust-hand-pending.json'):blocked.append('有尚未确认的操作记录')
             if path.suffix.lower() in ('.json','.jsonl','.log','.txt'):
                 try:
                     content=path.read_text(encoding='utf-8-sig')
@@ -63,7 +63,7 @@ def inspect(runtime, days=0):
                 files.append((path,stat))
     cutoff=time.time()-days*86400
     eligible=[{'path':str(p.relative_to(root)).replace('\\','/'),'bytes':s.st_size,'modified_ns':s.st_mtime_ns}
-              for p,s in files if p.parent.name not in protected and s.st_mtime<cutoff]
+              for p,s in files if p.parent.name not in protected and (days == 0 or s.st_mtime < cutoff)]
     eligible.sort(key=lambda x:x['path'])
     fingerprint=hashlib.sha256(json.dumps(eligible,sort_keys=True).encode()).hexdigest()
     return {'sizes':sizes,'days':days,'files':eligible,'count':len(eligible),

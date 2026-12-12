@@ -1,40 +1,182 @@
-<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>圣遗物工坊</title><link rel="stylesheet" href="/style.css"></head>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#202b3e">
+  <title>圣遗物工坊</title>
+  <link rel="preload" href="/art/windrise.webp" as="image">
+  <link rel="stylesheet" href="/style.css">
+</head>
 <body>
-<aside class="rail"><div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z"></path><path d="m12 8 4 4-4 4-4-4Z"></path></svg></span><div>圣遗物工坊<small>ARTIFACT STUDIO</small></div></div>
-<nav aria-label="功能导航"><p class="nav-caption">开始使用</p><button class="nav active" data-page="inventory" aria-current="page"><span class="nav-icon">↓</span><span>1 · 库存导入</span></button><p class="nav-caption">资源规划</p><button class="nav " data-page="elixir"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9 5l3 3 3-3M9 19l3-3 3 3M5 10l4-1-1-4M19 14l-4 1 1 4M5 14l4 1-1 4M19 10l-4-1 1-4"></path></svg></span><span>祝圣之霜</span></button><button class="nav " data-page="dust"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 3c-8-1-15 4-15 11v5h5c7-1 11-8 10-16ZM4 21 16 8M8 17v-5M12 13h5"></path></svg></span><span>启圣之尘</span></button><p class="nav-caption">工作区</p><button class="nav" data-page="configure"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 17h16"></path><circle cx="9" cy="7" r="3" fill="currentColor" stroke="none"></circle><circle cx="15" cy="17" r="3" fill="currentColor" stroke="none"></circle></svg></span><span>2 · 角色与预设</span></button><button class="nav " data-page="run"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 10 7-10 7Z"></path><path d="M4 5v14"></path></svg></span><span>运行与结果</span></button><button class="nav " data-page="loadouts"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"></rect><rect x="14" y="3" width="7" height="7" rx="2"></rect><rect x="3" y="14" width="7" height="7" rx="2"></rect><rect x="14" y="14" width="7" height="7" rx="2"></rect></svg></span><span>我的配装</span></button><button class="nav" data-page="storage"><span class="nav-icon">▤</span><span>数据管理</span></button><p class="nav-caption">了解更多</p><button class="nav " data-page="guide"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4M12 17h.01"></path></svg></span><span>使用指南</span></button><button class="nav " data-page="engine"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h4l3-8 4 14 3-6h4"></path></svg></span><span>识别与运行</span></button></nav>
-<div class="rail-bottom"><span class="local-dot"></span> 本机运行<span class="rail-note">配置与结果保存在本机<br>资源规划仅提供建议</span></div></aside>
-<div class="shell"><header><div class="breadcrumb">圣遗物工坊<span>/</span><b id="current-page-title">库存导入</b></div><div class="connection"><span id="connection-dot"></span><span id="connection">正在连接本地服务</span></div></header>
-<div class="panel" style="margin:12px 28px;padding:12px 18px"><button id="emergency-stop" class="btn danger">紧急中断</button> <span id="hotkey-status" class="small muted" role="status">正在检查全局快捷键…</span></div>
+<header class="masthead">
+  <div class="masthead-inner">
+    <a class="brand" href="#inventory" data-go="inventory" aria-label="圣遗物工坊，返回库存">
+      <span class="brand-mark" aria-hidden="true"><span>✦</span></span>
+      <span>圣遗物工坊</span>
+    </a>
+    <nav class="primary-nav" aria-label="功能导航">
+      <button class="nav active" data-page="inventory" aria-current="page">库存导入</button>
+      <button class="nav" data-page="configure">角色与预设</button>
+      <button class="nav" data-page="run">运行与结果</button>
+      <button class="nav" data-page="loadouts">我的配装</button>
+      <span class="nav-split" aria-hidden="true"></span>
+      <button class="nav" data-page="elixir"><span class="relic frost" aria-hidden="true"></span>祝圣之霜</button>
+      <button class="nav" data-page="dust"><span class="relic feather" aria-hidden="true"></span>启圣之尘</button>
+      <button class="nav" data-page="planning"><span class="relic journal" aria-hidden="true"></span>长期规划</button>
+    </nav>
+    <nav class="tools-nav" aria-label="管理与帮助">
+      <button type="button" class="tool version-tool" id="version-toggle" aria-controls="version-panel" aria-label="版本与更新" aria-expanded="false" title="版本与更新">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 0 1 14-3l2 2M20 4v5h-5M20 14a8 8 0 0 1-14 3l-2-2M4 20v-5h5"/></svg></span>
+      </button>
+      <button class="tool nav" data-page="storage" aria-label="数据管理" title="数据管理">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3.2"/><path d="M4 5.5v13c0 1.7 3.6 3.2 8 3.2s8-1.5 8-3.2v-13M4 12c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2"/></svg></span>
+      </button>
+      <button class="tool nav" data-page="engine" aria-label="识别与运行" title="识别与运行">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.3 2.7.5-1h4.4l.8 2.6 2 .9 2.5-1.1 2.2 3.8-1.9 2v4.2l1.9 2-2.2 3.8-2.5-1.1-2 .9-.8 2.6H9.8L9 19.7l-2-.9-2.5 1.1-2.2-3.8 1.9-2V9.9l-1.9-2 2.2-3.8L7 5.2l2-.9z"/><circle cx="12" cy="12" r="3.5"/></svg></span>
+      </button>
+      <button class="tool nav" data-page="guide" aria-label="使用指南" title="使用指南">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.6"/><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1-1.5 2.2M12 17h.01"/></svg></span>
+      </button>
+      <div class="halt">
+        <button id="emergency-stop" class="btn danger" aria-describedby="hotkey-status"><span class="stop-icon" aria-hidden="true"></span>紧急中断</button>
+        <span id="hotkey-status" role="status">正在检查全局快捷键…</span>
+      </div>
+    </nav>
+    <b id="current-page-title" class="visually-hidden" aria-live="polite">库存导入</b>
+  </div>
+</header>
+<aside id="version-panel" class="panel" aria-labelledby="version-title" hidden>
+  <div class="panel-heading"><h2 id="version-title">版本与更新</h2><button class="icon-btn" type="button" id="version-close" aria-label="关闭更新面板">×</button></div>
+  <div class="version-compare"><div>当前版本<strong id="version-local">—</strong></div><div>最新正式版<strong id="version-remote">尚未检查</strong></div></div>
+  <p id="version-status" role="status"></p>
+  <p id="version-time" class="small muted"></p>
+  <div class="button-row"><button type="button" id="check-updates" class="btn primary">立即检查</button>
+    <a id="version-link" class="text-action" href="https://github.com/SiriYu-2001/genshin-artifact-enhancer/releases/latest" rel="noopener noreferrer" target="_blank">查看 GitHub 发布页 ↗</a>
+  </div>
+  <label class="check-line"><input id="version-auto" type="checkbox">启动时检查更新（每 24 小时最多一次）</label>
+  <p class="small muted">只向 GitHub 查询公开的正式版号，在本机比较。不会上传库存或配置，也不会自动下载和安装。</p>
+</aside>
+<div id="version-banner" hidden role="status">
+  <button type="button" id="version-view"></button>
+  <button type="button" id="version-dismiss" aria-label="暂时关闭更新提醒">×</button>
+</div>
+<div class="shell">
 <main>
 <section id="page-inventory" class="page active">
-<div class="page-heading"><div><p class="eyebrow">从这里开始</p><h1>1. 导入或扫描圣遗物</h1><p class="muted">导入已有 JSON，无需打开游戏。没有导出文件时，也可以扫描背包。</p></div></div>
-<ol class="quick-steps" aria-label="使用流程"><li><b><i>01</i>导入或扫描库存</b><span>一次库存供多个角色使用</span></li><li><b><i>02</i>选择角色预设</b><span>确认套装、主属性和评分</span></li><li><b><i>03</i>计算与执行</b><span>先看方案，再强化或换装</span></li></ol>
-<div class="inventory-entry-grid"><article id="inventory-drop" class="panel import-card"><span class="tag">已有 JSON</span><h2>导入圣遗物 JSON</h2><p>支持 GOODScanner、GOOD v1–v3，以及莫娜占卜的圣遗物导出格式。</p><p class="small muted">拖入 JSON 或点击选择文件。只读取五星圣遗物。</p><button id="inventory-import" class="btn primary">选择 JSON 文件</button><input id="inventory-file" type="file" accept=".json,application/json" hidden><p class="small muted">先预览，再确认保存。重复导入同一份数据不会增加副本。</p></article>
-<article class="panel"><span class="tag">没有 JSON</span><h2>扫描游戏背包</h2><p>简体中文 · 1920×1080。可从背包、角色页或大世界开始；请先关闭弹窗。</p><button id="inventory-scan" class="btn primary">扫描当前筛选</button><button id="inventory-scan-all" class="btn ghost">扫描全部（清空筛选）</button><p class="small muted">默认保留游戏里的筛选，只优化本次读到的库存。需要全背包最优时再选“扫描全部”。</p></article></div>
-<p id="inventory-message" class="small" role="status" aria-live="polite"></p>
-<article id="inventory-preview" class="panel" hidden><div id="inventory-preview-body"></div><button id="inventory-confirm" class="btn primary" disabled>确认导入这份库存</button></article>
-<article class="panel"><div class="panel-heading"><h2>当前库存</h2><button class="btn ghost" data-go="storage">数据管理</button></div><label>选择库存<select id="inventory-snapshot"></select></label><p id="inventory-current" class="muted"></p><button id="inventory-next" class="btn primary" data-go="configure" disabled>下一步：角色与预设 →</button></article>
-<details class="panel"><summary>导入后可以做什么？</summary><p>可以计算配装、生成霜／尘建议、保存与穿戴已有配装。缺少定制标记时，会在游戏中核实后再培养。缺少第四词条时，可通过扫描补全。</p><p>最佳方案只相对于所选文件中的库存。若文件漏掉其他圣遗物，结果不代表游戏全部库存的最优方案。改动装备或强化后，请重新导出或扫描。</p></details>
+  <div class="inventory-cover">
+    <div class="cover-inner">
+      <h1>圣遗物库存</h1>
+      <div class="flourish" aria-hidden="true"><i></i>✦<i></i></div>
+      <p id="inventory-current" aria-live="polite">选择导入方式，或使用已保存的库存。</p>
+      <div class="cover-actions">
+        <label class="snapshot-picker">
+          <span class="visually-hidden">选择库存快照</span>
+          <select id="inventory-snapshot" aria-label="选择库存快照"><option>正在读取库存…</option></select>
+        </label>
+        <button id="inventory-next" type="button" class="btn primary" data-go="configure" disabled>角色与预设 <span aria-hidden="true">→</span></button>
+      </div>
+    </div>
+  </div>
+  <div class="inventory-entry-grid">
+    <article class="panel entry-card gg-card">
+      <div class="entry-art" aria-hidden="true"><span class="relic crystal"></span></div>
+      <h2>GG 精确导入</h2>
+      <p class="entry-desc">登录游戏时读取库存，保留副词条初值和每次强化的档位。</p>
+      <div class="entry-actions">
+        <button id="inventory-gg" class="btn primary" type="button">开始精确导入</button>
+        <button id="inventory-gg-stop" class="btn" type="button" hidden>取消导入</button>
+      </div>
+      <p id="inventory-gg-status" class="entry-note" role="status" aria-live="polite">等工坊提示“监听已就绪”后再启动原神</p>
+    </article>
+    <article id="inventory-drop" class="panel entry-card import-card">
+      <div class="entry-art" aria-hidden="true"><span class="relic journal"></span></div>
+      <h2>导入 JSON 文件</h2>
+      <p class="entry-desc">支持 GOODScanner、GOOD v1–v3 和莫娜占卜导出的圣遗物数据。</p>
+      <div class="entry-actions">
+        <button id="inventory-import" class="btn primary" type="button">选择 JSON 文件</button>
+        <input id="inventory-file" type="file" accept=".json,application/json" hidden>
+      </div>
+      <p class="entry-note">也可将文件拖到这里，预览后确认导入</p>
+    </article>
+    <article class="panel entry-card scan-card">
+      <div class="entry-art" aria-hidden="true"><span class="relic backpack"></span></div>
+      <h2>扫描游戏背包</h2>
+      <p id="engine-scan-note" class="entry-desc">读取游戏中已筛选的圣遗物。请使用简体中文和 16:9 游戏窗口。</p>
+      <div class="entry-actions"><button id="inventory-scan" class="btn primary" type="button">扫描当前筛选</button></div>
+      <button id="inventory-scan-all" type="button" class="text-action entry-note">扫描全部 <span>（清空筛选）</span> <span aria-hidden="true">→</span></button>
+    </article>
+  </div>
+  <p id="inventory-message" class="feedback" role="status" aria-live="polite"></p>
+  <article id="inventory-preview" class="panel" hidden>
+    <div id="inventory-preview-body"></div>
+    <button id="inventory-confirm" class="btn primary" disabled>确认导入这份库存</button>
+  </article>
+  <div class="inventory-links">
+    <details class="inventory-help">
+      <summary>导入说明</summary>
+      <div>
+        <p>文件导入仅读取五星圣遗物。相同文件再次导入会选中已有记录。原始 GOOD 文件保存在本机，可能包含账号与角色信息。</p>
+        <p>选择“扫描当前筛选”时，配装与规划只使用筛选结果。游戏中更换装备或强化后，请更新库存。</p>
+        <p>导入后可以选择角色与预设，计算配装、保存穿戴方案或查看霜尘建议。缺少定制标记时，工坊会在游戏中核实。</p>
+      </div>
+    </details>
+    <div class="inventory-nav-links">
+      <button class="text-action" data-go="storage">数据管理</button>
+      <button class="text-action" data-go="guide" data-anchor="guide-prepare">使用指南 <span aria-hidden="true">→</span></button>
+    </div>
+  </div>
 </section>
 
-<section id="page-configure" class="page"><div class="page-heading"><div><p class="eyebrow">工作区</p><h1>2. 选择角色和需求</h1><p class="muted">选角色、套装和主属性，再设置评分。配置自动保存在本机。</p><button class="btn ghost" data-go="inventory">← 返回库存导入</button></div><div class="guard-badge"><span>✓</span><div>五星只作培养目标<small>永不作为强化素材</small></div></div></div>
+<section id="page-configure" class="page"><div class="page-heading"><div><p class="eyebrow">工作区</p><h1>角色与预设</h1><p class="muted">选角色、套装和主属性，再设置评分。配置自动保存在本机。</p><button class="btn ghost" data-go="inventory">← 返回库存导入</button></div><div class="guard-badge"><span>✓</span><div>五星只作培养目标<small>永不作为强化素材</small></div></div></div>
 <div class="config-bar"><input id="config-name" aria-label="配置名称" maxlength="80" placeholder="给这份配置取个名字"><span id="save-state" class="small muted">本地草稿</span><div class="spacer"></div><select id="saved-configs" aria-label="已保存的配置"><option value="">打开已保存配置…</option></select><button class="btn ghost" data-go="storage">管理配置</button><button id="save-config" class="btn">保存</button><button id="save-as" class="btn ghost">另存为</button><button id="restore-draft" class="btn ghost">恢复草稿</button><button id="import-config" class="btn ghost">导入培养配置</button><button id="export-config" class="btn ghost">导出</button><input type="file" id="import-file" accept=".json,application/json" hidden=""></div>
-<datalist id="character-options"></datalist><div class="mode-bar"><div class="segmented" role="group" aria-label="培养模式"><button id="mode-single" aria-pressed="true" class="selected">单角色强化</button><button id="mode-multi" aria-pressed="false">多需求强化</button></div><span class="small muted" id="mode-description">针对一个角色的一套配装</span></div>
+<div class="mode-bar"><div class="segmented" role="group" aria-label="培养模式"><button id="mode-single" aria-pressed="true" class="selected">单角色强化</button><button id="mode-multi" aria-pressed="false">多需求强化</button></div><span class="small muted" id="mode-description">针对一个角色的一套配装</span></div>
 <div class="workspace"><aside class="demand-panel panel"><div class="panel-heading"><h2 id="demand-heading">培养目标</h2><span id="demand-count" class="count">1</span></div><p id="priority-hint" class="small muted">每个需求有独立的套装和评分。</p><div id="demand-list"></div><button id="add-demand" class="btn add full">＋ 添加角色 / 用途</button><div class="inset-note">同一角色可以保存多个用途。<br>切换使用的方案可以复用装备。</div></aside>
-<section class="editor panel"><div class="panel-heading"><div><p class="eyebrow" id="editor-kicker">DEMAND 01</p><h2 id="editor-title">培养需求</h2></div><select id="template-select" aria-label="套用预设"><option value="">套用预设…</option></select></div>
+<section class="editor panel"><div class="panel-heading"><div class="editor-identity"><span id="editor-portrait" aria-hidden="true"></span><div><p class="eyebrow" id="editor-kicker">培养目标</p><h2 id="editor-title">培养需求</h2></div></div><select id="template-select" aria-label="套用预设"><option value="">套用预设…</option></select></div>
 <div class="preset-actions"><button id="save-preset" class="btn">保存当前角色为预设</button><button id="delete-preset" class="btn ghost" disabled>删除所选自定义预设</button><span id="preset-note" class="small muted">同角色、同用途保存时更新原预设。</span></div><form id="profile-form" novalidate="">
-<div class="enhancement-rule"><label for="threshold">当前需求的强化阈值</label><div class="number-unit"><input id="threshold" type="number" required="" min="0" max="100" step="0.1" aria-describedby="threshold-hint"><b>%</b></div><p id="threshold-hint" class="small muted">每个角色用途单独设置。已有满级配装时，升到 +20 后改善该配装的概率下界达到此值，才会强化下一段。</p></div>
-<div class="fields two"><label>角色<input id="character" required="" maxlength="50" placeholder="例如：奥黛塔" list="character-options"></label><label>用途 / 配装名称<input id="profile-name" required="" maxlength="100" placeholder="例如：输出 · 炉火套"></label></div>
-<div class="fields two"><label>圣遗物套装<select id="set-key"></select></label><label>角色别名 <span class="muted small">用逗号分隔</span><input id="aliases" placeholder="例如：木偶，桑多涅"></label></div>
-<div class="section-title"><h3>主属性约束</h3><span class="tag">4 + 1</span><span class="small muted">允许一个任意套装散件</span></div><div id="main-stats" class="main-grid"></div>
+<div class="enhancement-rule"><label for="threshold">当前需求的强化阈值</label><div class="number-unit"><input id="threshold" type="number" required="" min="0" max="100" step="0.1" aria-describedby="threshold-hint"><b>%</b></div><p id="threshold-hint" class="small muted">每个角色用途单独设置。预计升到 +20 后的配装提升概率下界达到该值时，才会继续强化。</p></div>
+<div class="fields two">
+  <div>
+    <label for="character">角色</label>
+    <div class="choice-field">
+      <input id="character" required maxlength="50" autocomplete="off" placeholder="输入或选择角色">
+      <button type="button" data-picker="character" aria-label="展开全部角色" aria-haspopup="listbox" aria-expanded="false"></button>
+    </div>
+  </div>
+  <label>用途 / 配装名称<input id="profile-name" required maxlength="100" placeholder="例如：输出 · 炉火套"></label>
+</div>
+<div class="fields two">
+  <div>
+    <label id="set-mode-label">套装模式</label>
+    <div class="segmented set-modes" role="group" aria-labelledby="set-mode-label">
+      <button type="button" id="set-four" aria-pressed="true" class="selected">四件套</button>
+      <button type="button" id="set-pairs" aria-pressed="false">2+2</button>
+    </div>
+  </div>
+  <label>角色别名 <span class="muted small">用逗号分隔</span><input id="aliases" placeholder="例如：木偶，桑多涅"></label>
+</div>
+<div class="set-choice">
+  <label id="four-field">圣遗物套装<select id="set-key"></select></label>
+  <div id="pairs-field" hidden>
+    <label for="set-search">候选套装 <span class="small muted" id="set-count"></span></label>
+    <div class="choice-field">
+      <input id="set-search" autocomplete="off" placeholder="选择至少两套，可搜索并多选" aria-describedby="set-hint">
+      <button type="button" data-picker="set-search" aria-label="展开全部套装" aria-haspopup="listbox" aria-expanded="false"></button>
+    </div>
+    <div id="set-chips" class="chips" aria-label="已选套装"></div>
+  </div>
+  <p id="set-hint" class="small muted" aria-live="polite">同一套装至少 4 件，第五件不限。</p>
+</div>
+<div class="section-title"><h3>主属性约束</h3></div><div id="main-stats" class="main-grid"></div>
 <div class="section-title"><h3>副属性评分</h3><span class="small muted">一平均词条的权重</span></div><div id="weights" class="weight-grid"></div>
 <div class="rule-grid"><label class="rule-box"><span>暴击率计分封顶</span><div class="number-unit"><input id="crit-cap" type="number" required="" min="0" max="200" step="0.1"><b>%</b></div><small>包含主属性占用。允许超过此值，超出部分不计分；不是配装硬限制。</small></label><label class="rule-box"><span>圣遗物暴击率下限</span><div class="number-unit"><input id="crit-min" type="number" min="0" max="200" step="0.1" value="0"><b>%</b></div><small>五件主、副词条合计；不含基础5%、武器、角色及套装效果。0表示不限制。低于此值的配装不可入选，与计分封顶独立。</small></label><label class="rule-box"><span>圣遗物额外充能下限</span><div class="number-unit"><input id="energy-min" type="number" min="0" max="300" step="0.1" value="0"><b>%</b></div><small>五件主、副词条合计；不含基础100%、武器、角色及套装效果。0表示不限制。低于此值的配装不可入选。</small></label></div>
 </form></section></div>
 <section class="panel policy-panel"><div class="panel-heading"><h2>分配与使用方式</h2><span class="small muted">列表靠前的角色优先选装备。</span></div><div class="fields two"><label>装备借用策略<select id="equipment"><option value="borrow">允许让装：可借用名单外角色装备</option><option value="protected">不扒装：仅使用闲置或该角色当前装备</option></select></label><label>多个需求的分配方式<select id="allocation"><option value="priority">优先级分配 · 列表靠前的需求先选</option><option value="independent">独立计算 · 允许配装之间存在冲突</option></select></label></div>
 <div id="scenario-area"><label class="check-line"><input id="custom-scenes" type="checkbox"> 自定义同时使用场景</label><p class="small muted">默认不同角色同时备齐，同角色不同用途允许轮用。需要两队同时备齐时，将两队需求放入同一个场景。</p><div id="scenes"></div><button id="add-scene" class="btn ghost">＋ 添加场景</button></div></section>
-<section class="launch panel"><div><h2>准备开始</h2><p class="small muted">游戏窗口设为 1920×1080。开始后工坊会返回背包圣遗物页；请先关闭弹窗。</p><label>库存快照<select id="snapshot"></select></label><p id="snapshot-note" class="small"></p></div><div class="launch-actions"><label class="check-line"><input type="checkbox" id="fresh-scan"> 开始前重扫当前筛选</label><p class="small muted">已有库存可直接使用，不必重扫。</p><label class="check-line"><input type="checkbox" id="auto-equip-after"> 完成后按优先级穿戴最优配装</label><p class="small muted">同角色只穿最高优先级的可行方案；其余方案保存在配装库。</p><select id="equip-scene" aria-label="完成后穿戴场景" hidden=""></select><div class="button-row"><button id="scan-only" class="btn" data-go="inventory">更换 / 导入库存</button><button id="preview" class="btn">只计算配装</button><button id="start" class="btn primary">开始强化 <span>↗</span></button></div></div></section>
+<section class="launch panel"><div><h2>准备开始</h2><p class="small muted">请使用 16:9 游戏窗口。工坊会自动进入背包圣遗物页。运行中请保持窗口大小和位置稳定。</p><label>库存快照<select id="snapshot"></select></label><p id="snapshot-note" class="small"></p></div><div class="launch-actions"><label class="check-line"><input type="checkbox" id="fresh-scan"> 开始前重扫当前筛选</label><p class="small muted">已有库存可直接使用，不必重扫。</p><label class="check-line"><input type="checkbox" id="auto-equip-after"> 完成后按优先级穿戴最优配装</label><p class="small muted">同角色只穿最高优先级的可行方案；其余方案保存在配装库。</p><select id="equip-scene" aria-label="完成后穿戴场景" hidden=""></select><div class="button-row"><button id="scan-only" class="btn" data-go="inventory">更换 / 导入库存</button><button id="preview" class="btn">只计算配装</button><button id="start" class="btn primary">开始强化 <span>↗</span></button></div></div></section>
 </section>
-<section id="page-run" class="page"><div class="page-heading"><div><p class="eyebrow">工作区</p><h1>3. 运行与结果</h1><p class="muted">查看任务进度，以及每一次计算的结果。</p></div><div class="button-row"><button id="return-config" class="btn">返回配置 / 重新计算</button><button id="resume" class="btn">继续上次进度</button><button id="stop" class="btn danger" disabled="">结束本轮</button></div></div>
+<section id="page-run" class="page"><div class="page-heading"><div><p class="eyebrow">工作区</p><h1>运行与结果</h1><p class="muted">查看任务进度，以及每一次计算的结果。</p></div><div class="button-row"><button id="return-config" class="btn">返回配置 / 重新计算</button><button id="resume" class="btn">继续上次进度</button><button id="stop" class="btn danger" disabled="">结束本轮</button></div></div>
+<p class="small" id="run-hotkeys"></p>
 <div class="panel live-panel"><div class="live-title"><span id="run-dot" class="status-dot"></span><h2 id="run-title">等待任务</h2><span id="elapsed" class="small muted"></span></div><p id="run-detail" class="muted">先导入库存，再选择角色预设和需要执行的操作。</p><div id="run-progress" class="progress-track" hidden=""><span></span></div><div class="steps"><span>01　扫描 / 读取库存</span><span>02　分配与筛选</span><span>03　逐阶段培养</span><span>04　重算与汇总</span></div></div>
 <div id="reconciliation-notice" class="panel" hidden><h2>强化结果尚待核对</h2><p class="muted">上次操作可能已经完成，程序不会再次点击强化。可以返回配置、重新扫描或导入库存并只计算配装；这些操作不会删除待核对记录。</p><p class="small muted">旧快照可能尚未包含上次强化的变化。恢复自动强化或穿戴前，仍需核对结果。</p><div class="button-row"><button class="btn" data-go="inventory">重新扫描 / 导入库存</button></div></div>
 <div id="equipment-recovery" class="panel" hidden><h2>恢复未完成的穿戴</h2><p id="equipment-recovery-detail" class="muted"></p><p class="small">请回到“角色 → 圣遗物”页。将重新查找原来保存的五件目标；已穿对的跳过，不会重复强化。若已手动改动目标属性，请重新计算配装。</p><label class="check-line"><input type="checkbox" id="retry-equip-borrow"> 仅本次允许从其他角色借用这些目标圣遗物</label><p class="small muted">默认遵守原配装的借用策略；此选项不修改角色配置。</p><button id="retry-equip" class="btn primary">重试穿戴 / 核验手动穿戴</button></div>
@@ -42,12 +184,12 @@
 <details class="panel log-panel"><summary>脚本日志 <span class="small muted">用于检查识别、定位与停手原因</span></summary><pre id="logs">尚无日志</pre></details></section>
 <section id="page-loadouts" class="page"><div class="page-heading"><div><p class="eyebrow">工作区</p><h1>我的配装</h1><p class="muted">保存完整五件装备，为同一角色保留不同玩法。</p></div><button id="refresh-library" class="btn">刷新配装库</button></div><div id="loadout-list" class="loadout-grid"></div><div class="panel loadout-footer"><p class="small muted">选择要同时穿戴的配装。同一角色一次只选一套；物品冲突会阻止执行。穿戴后会核验五件属性及装备者。</p><button id="equip-loadouts" class="btn primary">穿戴选中的配装</button></div></section>
 <section id="page-engine" class="page"><div class="page-heading"><div><p class="eyebrow">了解更多</p><h1>识别与运行</h1><p class="muted">了解库存扫描、物品定位与结果核验。</p></div></div>
-<div class="engine-grid"><article class="panel"><span class="tag">OCR</span><h2>统一执行器：GOODScanner</h2><p>包内后台服务直接调用 GOODScanner 的扫描、筛选、窗口和键鼠控制。工坊负责评分、序贯决策、队伍优先级和配装计划。</p><p class="muted">逐阶段强化也使用 GOODScanner 的 OCR 与键鼠控制。五星素材始终禁用；确认结果未知时停止并保留记录。运行不依赖 Agent。</p><button id="check-backend" class="btn">检查 GOODScanner 连接</button></article><article class="panel"><span class="tag">MATCHING</span><h2>完整属性决定是否匹配</h2><p>套装、部位、星级、等级、主属性与全部副属性构成识别依据。位置和装备者只作定位提示。</p><p class="muted">找到候选不等于允许操作。强化前核验素材，换装后核验属性与装备者。</p></article></div>
+<article class="panel"><h2>游戏执行后端</h2><div class="fields two"><label>后端<select id="execution-backend"><option value="goodscanner">GOODScanner（独立工坊）</option><option value="bgi">BGI（扫描与穿戴验收）</option></select></label><label>BGI 安装目录<input id="bgi-root" type="text" placeholder="C:\Program Files\BetterGI"></label></div><button id="save-engine" class="btn primary">保存后端／安装 BGI 连接脚本</button><p id="engine-connection-state" class="small muted"></p><p id="engine-limit" class="notice" hidden>BGI 强化尚未通过验收，目前只开放扫描与穿戴。不会回退到其他控制器。</p></article><div class="engine-grid"><article class="panel"><span class="tag">OCR</span><h2 id="engine-title">统一执行器：GOODScanner</h2><p>包内后台服务直接调用 GOODScanner 的扫描、筛选、窗口和键鼠控制。工坊负责评分、序贯决策、队伍优先级和配装计划。</p><p class="muted">逐阶段强化也使用 GOODScanner 的 OCR 与键鼠控制。五星素材始终禁用；确认结果未知时停止并保留记录。运行不依赖 Agent。</p><button id="check-backend" class="btn">检查 GOODScanner 连接</button></article><article class="panel"><span class="tag">MATCHING</span><h2>完整属性决定是否匹配</h2><p>套装、部位、星级、等级、主属性与全部副属性构成识别依据。位置和装备者只作定位提示。</p><p class="muted">找到候选不等于允许操作。强化前核验素材，换装后核验属性与装备者。</p></article></div>
 <article class="panel explain"><h2>为什么有时快、有时慢？</h2><div class="explain-row"><b>全库扫描</b><p>由 GOODScanner 遍历五星库存并识别。扫描包含逐件点击、等待界面稳定、OCR和翻页；耗时随库存规模变化。已有 JSON 时可直接导入以跳过这一步。</p></div><div class="explain-row"><b>强化目标定位</b><p>当前选中物品匹配时直接复用；否则按套装、锁定、未满级、装备状态缩小范围。扫描位置是跳页提示，提示失效会从顶部重新核对。</p></div><div class="explain-row"><b>保存配装定位</b><p>先检查当前部位，再使用套装筛选和角色页四列网格。搜索时先读等级排除不符物品，候选再读完整属性；快速路径找不到时回退完整核对，已经穿对就跳过。</p></div><div class="explain-row"><b>纵向与横向移动</b><p>套装列表是两列菜单，需要纵向滚动查找；背包和角色页是不同网格。网格点击按行排列，部分跳页和回退会让移动轨迹不连续。点位检测按列收集，但点击前会按行整理。</p></div><div class="explain-row"><b>概率计算</b><p>库存重算阶段不点击游戏。程序会先用乐观潜力上界排除绝无改善可能的胚子，其余再精确枚举；这与OCR耗时分开统计。</p></div><div class="explain-row"><b>额外等待</b><p>动画、OCR重读、筛选菜单、模型初始化和证据保存都会影响速度。此前还出现过裁剪碰到星星、标点被误当数字等适配问题；这些会造成漏匹配和重复查找。</p></div></article>
 <div class="panel note-panel"><h3>实际调用耗时</h3><p class="small muted">包含截图、OCR、证据保存和首次模型初始化；不是单独的模型推理时间。</p><div id="timings" class="table-wrap"><p>下一次运行后会显示实测数据。</p></div></div>
-<div class="panel note-panel"><h3>当前实现边界</h3><p>Windows、1920×1080、简体中文；评分与培养当前支持 4+1。优先级分配是贪心策略，不保证联合全局最优。概率边界不确定、特殊保证机制不明或缺少完整基准时，会单独列出待处理项。</p><p>暴击率封顶只影响得分。所有模式均禁止以五星圣遗物作为素材；停止培养的五星不会自动解锁或喂掉。</p></div></section>
+<div class="panel note-panel"><h3>当前实现边界</h3><p>独立工坊支持 Windows 简体中文和 16:9 游戏窗口。配装与培养支持四件套和 2+2。霜尘规划仅支持四件套。优先级分配是贪心策略，不保证联合全局最优。概率边界不确定、特殊保证机制不明或缺少完整基准时，会单独列出待处理项。</p><p>暴击率封顶只影响得分。所有模式均禁止以五星圣遗物作为素材；停止培养的五星不会自动解锁或喂掉。</p></div></section>
 <section id="page-elixir" class="page">
-<div class="page-heading"><div><p class="eyebrow">资源规划</p><h1>祝圣之霜</h1><p class="muted">定制一件新圣遗物，比较它对整套配装的提升。</p></div><div class="heading-actions"><span class="tag">仅提供建议</span><button class="btn ghost" data-go="guide" data-anchor="guide-elixir">使用说明 ↗</button></div></div><ol class="quick-steps" aria-label="定制建议流程"><li><b><i>01</i>选择角色与库存</b><span>沿用已有评分规则</span></li><li><b><i>02</i>设置预算与次数</b><span>每套每版本最多两次</span></li><li><b><i>03</i>比较建议</b><span>操作由你手动决定</span></li></ol>
+<div class="page-heading"><div><p class="eyebrow">资源规划</p><h1>祝圣之霜</h1><p class="muted">定制一件新圣遗物，比较它对整套配装的提升。</p></div><div class="heading-actions"><span class="tag">仅提供建议</span><button class="btn ghost" data-go="guide" data-anchor="guide-elixir">使用说明 ↗</button></div></div><ol class="quick-steps" aria-label="定制建议流程"><li><b><i>01</i>选择角色与库存</b><span>沿用已有评分规则</span></li><li><b><i>02</i>设置预算与次数</b><span>每套每版本最多两次</span></li><li><b><i>03</i>比较建议</b><span>在游戏中自行定制</span></li></ol>
 <div class="planner-workspace"><form id="elixir-form" class="panel" novalidate=""><h2 class="form-section-label"><span>1</span>选择计算对象</h2>
 <div class="fields two"><label>角色 / 用途<select id="elixir-target"></select></label><label>库存快照<select id="elixir-snapshot"></select></label></div>
 <p id="elixir-profile-note" class="small muted"></p><p id="elixir-snapshot-note" class="small muted"></p>
@@ -59,28 +201,96 @@
 </div>
 <p class="small muted">最低提升以平均词条分计，只影响成功概率。平均收益仍计入所有正提升。同套不同角色共享次数；这里填写当前剩余量，计算不会扣减。</p>
 <details class="planner-advanced" data-advanced="elixir"><summary>目标分数与高级选项</summary><p>只想比较当前收益时，可以保持默认。希望尽快达到某个配装水平时，再设置整套目标分数。</p><label>整套目标分数（可选，与启圣之尘共享）<input id="elixir-goal" type="number" min="0" max="1000" step="0.01" placeholder="平均词条分，例如35"></label><label>成功所需最低提升<input id="elixir-minimum" type="number" min="0" max="1000" step="0.01" required=""></label><label class="check-line"><input id="elixir-compare" type="checkbox"> 同时对照现有底子的重塑收益（按本页优先级规则）</label><label class="check-line"><input id="elixir-priority" type="checkbox"> 遵循当前配置的优先级和同时使用场景</label></details>
-<details class="planner-advanced"><summary>本次计算包含哪些规则？</summary><div class="elixir-model"><strong>定制初始四词条：1/3</strong><span>初始三词条：2/3 · 指定副词条合计至少命中两次</span><small>与秘境掉落四词条 20% 分开计算；升级档位、4+1散件位置和暴击率计分上限均计入。</small></div></details>
-<details id="elixir-forecast" class="planner-advanced"></details>
+<details class="planner-advanced"><summary>定制规则</summary><div class="elixir-model"><strong>定制初始四词条：1/3</strong><span>初始三词条：2/3 · 指定副词条合计至少命中两次</span><small>与秘境掉落四词条 20% 分开计算；升级档位、四件套的自由部位和暴击率计分上限均计入。</small></div></details>
+
 <div class="button-row planner-actions"><button id="elixir-calculate" type="button" class="btn primary">计算定制建议 ↗</button><button id="elixir-save" type="button" class="btn">保存设置</button><button id="elixir-edit" type="button" class="btn ghost">编辑角色规则</button></div>
 </form><aside class="panel planner-help" aria-label="功能简介"><div class="resource-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9 5l3 3 3-3M9 19l3-3 3 3M5 10l4-1-1-4M19 14l-4 1 1 4M5 14l4 1-1 4M19 10l-4-1 1-4"></path></svg></div><h2>什么时候用霜？</h2><p>缺少合适的底子，或某个部位明显落后时，比较定制新件的机会。</p><dl class="cost-list"><div><dt>花 / 羽</dt><dd>1 个霜</dd></div><div><dt>沙漏</dt><dd>2 个霜</dd></div><div><dt>头冠</dt><dd>3 个霜</dd></div><div><dt>杯子</dt><dd>4 个霜</dd></div></dl><p style="margin-top:18px">次数按套装共享。预算不必一次花完。</p><button class="btn ghost" data-go="guide" data-anchor="guide-elixir">查看完整流程 →</button></aside></div>
 <div class="panel elixir-progress"><p id="elixir-status" role="status" aria-live="polite">选择角色与库存后开始计算。</p><button id="elixir-stop" class="btn ghost" hidden="">停止计算</button></div>
 <div class="result-heading"><h2>定制建议</h2><button id="elixir-export" class="btn ghost" disabled="">导出建议</button></div>
 <div id="elixir-results" class="empty-state"><h3>以你的库存为起点</h3><p>对比成功率、平均提升和单位成本收益。计算不需要启动游戏。</p></div>
-<details class="panel note-panel"><summary>如何用这些建议做长期规划</summary><p>继续刷本时，可在本版本剩余刷取结束、次数刷新前重新计算；不再刷该套时，优先关注当前短板。做完第一件后更新库存，再决定第二件。</p><p>本页评估当前库存与最多两次固定候选计划，可另行对照启圣之尘单次收益；可开启长期对照模拟未来刷取；仍未求解霜尘联合动态最优。双件结果为模拟对照，并非两次自适应决策的全局最优。分数不是伤害百分比，预算不必全部花完。</p></details>
+<div class="plan-link"><span>还打算继续刷这个秘境？可以对照期末定制的收益。</span><button class="text-action" data-go="planning" data-plan-link="resource-plan">查看霜尘联合规划 →</button></div>
 </section>
 <section id="page-dust" class="page">
-<div class="page-heading"><div><p class="eyebrow">资源规划</p><h1>启圣之尘</h1><p class="muted">为已有圣遗物重新分配强化，找到更值得投入的底子。</p></div><div class="heading-actions"><span class="tag">仅提供建议</span><button class="btn ghost" data-go="guide" data-anchor="guide-dust">使用说明 ↗</button></div></div><ol class="quick-steps" aria-label="重塑建议流程"><li><b><i>01</i>选择角色与库存</b><span>沿用已有评分规则</span></li><li><b><i>02</i>填写预算与保底</b><span>使用全账号共享进度</span></li><li><b><i>03</i>比较建议</b><span>操作由你手动决定</span></li></ol>
-<div class="planner-workspace"><form id="dust-form" class="panel" novalidate=""><h2 class="form-section-label"><span>1</span>选择计算对象</h2>
-<div class="fields two"><label>角色 / 用途<select id="dust-target"></select></label><label>库存快照<select id="dust-snapshot"></select></label></div>
-<div class="form-divider"></div><h2 class="form-section-label"><span>2</span>预算与保底状态</h2><div class="elixir-controls"><label>可用启圣之尘<input id="dust-budget" type="number" min="0" max="999" step="1" required=""></label><label>当前圣言解明进度<select id="dust-points"><option value="0">0 / 6</option><option value="1">1 / 6</option><option value="2">2 / 6</option><option value="3">3 / 6</option><option value="4">4 / 6</option><option value="5">5 / 6</option></select></label><label>本轮已触发的高阶次数<select id="dust-phase"><option value="0">0 次 · 下次满6保底3</option><option value="1">1 次 · 下次满6保底3</option><option value="2">2 次 · 下次满6保底4</option></select></label><label>排序目标<select id="dust-objective"><option value="efficiency">每个尘收益最高</option><option value="expected_gain">平均提升最高</option><option value="probability">提升概率最高</option><option value="target_probability">达标概率最高</option><option value="target_gain">目标内收益最高</option></select></label></div>
-<details class="planner-advanced" data-advanced="dust"><summary>目标分数与高级选项</summary><p>只想比较当前收益时，可以保持默认。希望尽快达到某个配装水平时，再设置整套目标分数。</p><label>整套目标分数（可选，与祝圣之霜共享）<input id="dust-goal" type="number" min="0" max="1000" step="0.01" placeholder="平均词条分，例如35"></label><label class="check-line"><input id="dust-priority" type="checkbox"> 遵循当前配置的优先级和同时使用场景</label></details><p class="small muted">目标内收益只计算达到目标之前的改善，超过目标的部分仍显示在普通平均提升中。</p><div class="elixir-model"><strong id="dust-rule"></strong><small>普通至少2次；每满6点触发3、3、4次保底循环。跨线时当次生效，多出的进度保留；退回原结果不退还材料或进度。</small></div>
-<details id="dust-forecast" class="planner-advanced"></details>
-<div class="button-row planner-actions"><button id="dust-calculate" type="button" class="btn primary">计算重塑建议 ↗</button><button id="dust-save" type="button" class="btn">保存设置</button></div>
-</form><aside class="panel planner-help" aria-label="功能简介"><div class="resource-icon purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 3c-8-1-15 4-15 11v5h5c7-1 11-8 10-16ZM4 21 16 8M8 17v-5M12 13h5"></path></svg></div><h2>什么时候用尘？</h2><p>四种副词条已经合适，但强化分配不理想时，比较现有底子的重塑潜力。</p><dl class="cost-list"><div><dt>花 / 羽</dt><dd>1 个尘</dd></div><div><dt>沙 / 杯 / 头</dt><dd>2 个尘</dd></div><div><dt>保底进度</dt><dd>全账号共享</dd></div></dl><p style="margin-top:18px">可以保留旧结果，但材料仍会消耗。先看本次能触发哪档保底。</p><button class="btn ghost" data-go="guide" data-anchor="guide-dust">理解保底与流程 →</button></aside></div>
-<div class="panel elixir-progress"><p id="dust-status" role="status" aria-live="polite">使用已有完整库存，不需要打开游戏。</p><button id="dust-stop" class="btn ghost" hidden="">停止计算</button></div>
-<div class="result-heading"><h2>重塑建议</h2><button id="dust-export" class="btn ghost" disabled="">导出建议</button></div><div id="dust-results" class="empty-state"><h3>比较当前收益与保底机会</h3><p>固定底子、现有配装、暴击率封顶与部位成本一同考虑。</p></div>
+<div class="page-heading"><div><p class="eyebrow">资源规划</p><h1>启圣之尘</h1><p class="muted">选一张卡片，工坊定位并锁定词条。花尘和保留哪一版都由你确认。</p></div>
+<div class="heading-actions"><button class="btn" data-go="planning" data-plan-link="dust-timing">现在值得用尘吗？ →</button><button class="btn ghost" data-go="guide" data-anchor="guide-dust">使用说明 ↗</button></div></div>
+<form id="dust-form" class="panel" novalidate>
+  <div class="hand-fields">
+    <label>角色 / 用途<select id="dust-target"></select></label>
+    <label>库存快照<select id="dust-snapshot"></select></label>
+    <label>排序目标<select id="dust-objective"><option value="efficiency">每尘收益最高</option><option value="expected_gain">平均提升最高</option><option value="probability">提升概率最高</option><option value="target_probability">达标概率最高</option><option value="target_gain">目标内收益最高</option></select></label>
+    <label>本次用尘预算<input id="dust-budget" type="number" min="0" max="999" required></label>
+    <label>圣言解明进度<select id="dust-points"><option value="0">0 / 6</option><option value="1">1 / 6</option><option value="2">2 / 6</option><option value="3">3 / 6</option><option value="4">4 / 6</option><option value="5">5 / 6</option></select></label>
+    <label>已点亮的高阶图标<select id="dust-phase"><option value="0">0 次 · 下次满6保底3</option><option value="1">1 次 · 下次满6保底3</option><option value="2">2 次 · 下次满6保底4</option></select></label>
+  </div>
+  <p id="dust-set-note" class="notice" hidden>当前用途为 2+2。重塑建议暂只支持四件套，请切换角色或用途。</p>
+  <div class="hand-note">
+    <strong id="dust-rule"></strong><span>花、羽每次 1 尘，沙、杯、冠每次 2 尘。保留旧版也会扣尘并推进保底。</span>
+  </div>
+  <div class="hand-actions">
+    <div><label class="check-line"><input type="checkbox" id="dust-four-only" checked>只重塑确定为初始四词条的圣遗物</label>
+    <label class="check-line"><input type="checkbox" id="dust-guide-notice" checked>在游戏旁置顶显示本手建议</label></div>
+    <div class="button-row"><button id="dust-save" type="button" class="btn">保存设置</button><button id="dust-calculate" type="button" class="btn primary">计算下一手</button><button id="dust-stop" type="button" class="btn danger" hidden>停止计算</button></div>
+  </div>
+  <details class="planner-advanced" data-advanced="dust"><summary>目标分数与优先级</summary>
+    <label>目标整套分数（可选，与定制页共用）<input id="dust-goal" type="number" min="0" max="1000" step="0.01" placeholder="例如 35"></label>
+    <label class="check-line"><input id="dust-priority" type="checkbox">遵循配置优先级和同时使用场景</label>
+    <p>目标内收益只计算达到目标前的改善，普通平均提升仍计入全部正收益。</p>
+  </details>
+  <p id="dust-status" class="small muted" role="status"></p>
+</form>
+<article class="panel" id="dust-guide-panel" hidden><h2>本手重塑</h2><p id="dust-guide-detail" role="status" aria-live="polite"></p><p id="dust-guide-values" class="small muted"></p><button id="dust-guide-cancel" class="btn ghost" type="button" hidden>核对未花尘，结束本手</button></article>
+<div class="result-heading"><h2>下一手建议</h2><label>查看角色 / 套装<select id="dust-result-target"></select></label><button id="dust-export" class="btn ghost" disabled="">导出建议</button></div><div id="dust-results" class="empty-state" aria-live="polite">请选择角色与库存。</div>
+<aside class="plan-link" id="dust-plan-hint"><span id="dust-plan-brief">想比较现在和刷完再用的收益？</span><button class="text-action" data-go="planning" data-plan-link="dust-timing">查看用尘时机 →</button></aside>
+<details id="dust-history" class="panel"><summary>重塑记录 <span class="small muted" id="dust-history-count"></span></summary><div id="dust-history-body"></div></details>
+<details id="dust-pair-compare" class="panel comparison-panel" hidden><summary>比较同一件圣遗物的锁法</summary><label>圣遗物<select id="dust-pair-item"></select></label><div id="dust-pair-table"></div></details>
 <details id="dust-metadata" class="panel note-panel" hidden=""><summary>补录初始底子／定制锁定词条</summary><p>从游戏确认的数据才能补录；不知道时保留未知。记录按完整属性指纹保存，圣遗物变化后需重新核验。</p><label>圣遗物<select id="dust-item"></select></label><div id="dust-item-editor" hidden=""><p id="dust-item-stats" class="small muted"></p><label>原始强化次数<select id="dust-rolls"><option value="">未知，枚举合法情况</option><option value="4">初始3词条 → 4次随机强化</option><option value="5">初始4词条 → 5次随机强化</option></select></label><div id="dust-initials" class="elixir-controls"></div><div id="dust-defined" hidden=""><p>定制圣遗物：填写游戏固定选中的两条，不是自由改选。</p><div id="dust-defined-pair" class="button-row"></div></div><div class="button-row"><button id="dust-meta-save" class="btn">保存底子信息</button><button id="dust-meta-clear" class="btn ghost">清除补录</button></div></div></details>
 <details class="panel note-panel"><summary>界面数字与三阶段保底怎么读</summary><p>副词条左侧的数字是已发生的强化命中次数，右侧圆圈用于选两条保底属性。顶部数量是拥有的尘，底部“需要”是本次成本。花羽1尘，沙杯头2尘；没有每版本每套两次的定制限制。</p><p>例如当前2/6，选择头冠显示2/6→4/6，这次仍保底2次；若已经完成两次高阶，随后从4/6消耗2尘达到6的那次才是谕告保底4次。三次高阶节点的保底依次为3、3、4，之后重新循环。</p><p>四种副词条及基础值保留，重分配的是4或5次强化；不能把初始3词条变成初始4词条。可以选择保留原结果，但材料仍消耗。定制件的两条优先属性固定；未知时需补录。</p><p>本页按当前一次收益排序，不把“垫保底”视为无成本，也不声称已经求出33个尘如何跨物品分配的完整最优策略。</p></details>
+</section>
+<section id="page-planning" class="page">
+  <div class="page-heading">
+    <div><p class="eyebrow">资源规划</p><h1>长期规划</h1><p class="muted">用同一份库存，比较继续刷取和使用霜尘的期末收益。</p></div>
+    <div class="heading-actions"><button class="btn ghost" data-go="guide" data-anchor="guide-longterm">模拟说明 ↗</button></div>
+  </div>
+  <div class="plan-tabs" role="group" aria-label="选择模拟目的">
+    <button type="button" data-plan="farm-forecast" aria-pressed="true"><span class="relic backpack" aria-hidden="true"></span><span>自然刷取预测<small>继续刷，哪些部位最难提升？</small></span></button>
+    <button type="button" data-plan="dust-timing" aria-pressed="false"><span class="relic feather" aria-hidden="true"></span><span>单次用尘时机<small>现在重塑一手，还是刷完再用？</small></span></button>
+    <button type="button" data-plan="resource-plan" aria-pressed="false"><span class="relic journal" aria-hidden="true"></span><span>霜尘联合规划<small>如何分配两种材料和定制次数？</small></span></button>
+  </div>
+  <div class="plan-workspace">
+    <form id="dust-plan-form" class="panel" novalidate>
+      <h2 id="dust-plan-title">模拟条件</h2>
+      <input type="hidden" id="dust-plan-mode" value="farm-forecast">
+      <label>角色 / 用途<select id="plan-target"></select></label>
+      <label>库存快照<select id="plan-snapshot"></select></label>
+      <p id="dust-plan-context" class="small muted"></p>
+      <div class="form-divider"></div>
+      <div class="plan-fields">
+        <label>刷取天数<input id="dust-plan-days" type="number" min="0" max="365" value="42" required></label>
+        <label>每日秘境树脂<input id="dust-plan-resin" type="number" min="0" max="1440" value="180" required></label>
+        <label id="dust-plan-second-field" hidden>第二个期限（可留空）<input id="dust-plan-second" type="number" min="0" max="365" value="90"></label>
+        <label id="plan-resource-field">期末单次对照<select id="plan-resource"><option value="none">仅刷取</option><option value="dust">再重塑一次</option><option value="elixir">再定制一次</option></select></label>
+        <label id="plan-samples-field">模拟规模<select id="plan-samples"><option value="128">128 条路径</option><option value="512">512 条路径</option><option value="2048">2,048 条路径</option></select></label>
+        <label id="dust-plan-dust-field" hidden>尘预算<input id="dust-plan-dust" type="number" min="0" max="999" required></label>
+        <label id="dust-plan-frost-field" hidden>霜预算<input id="dust-plan-frost" type="number" min="0" max="999" required></label>
+        <label id="dust-plan-crafts-field" hidden>本套剩余定制<select id="dust-plan-crafts"><option value="0">0 次</option><option value="1">1 次</option><option value="2">2 次</option></select></label>
+      </div>
+      <div id="plan-pity" hidden>
+        <div class="plan-fields"><label>解明进度<select id="plan-points"></select></label><label>已触发高阶<select id="plan-phase"></select></label></div>
+        <label class="check-line"><input type="checkbox" id="plan-four">只重塑确定为初始四词条的圣遗物</label>
+      </div>
+      <details class="planner-advanced" id="plan-natural-details"><summary>掉落假设</summary><label>每 20 树脂平均五星件数<input id="plan-rate" type="number" min="1" max="2" step="0.001" value="1.065" required></label></details>
+      <p class="small muted" id="plan-explain"></p>
+      <div class="button-row planner-actions">
+        <button type="submit" class="btn primary" id="dust-plan-start">开始模拟</button>
+        <button type="button" class="btn danger" id="dust-plan-stop" hidden>停止模拟</button>
+      </div>
+      <p id="dust-plan-status" class="small muted" role="status"></p>
+    </form>
+    <div class="plan-output">
+      <div id="dust-plan-result" aria-live="polite"></div>
+      <div class="plan-return"><button class="btn" type="button" data-go="elixir"><span class="relic frost"></span>前往定制建议</button><button class="btn" type="button" data-go="dust"><span class="relic feather"></span>前往重塑建议</button></div>
+    </div>
+  </div>
 </section>
 <section id="page-storage" class="page">
 <div class="page-heading"><div><h1>数据管理</h1><p class="muted">删除不再使用的配置，保留需要的记录。</p></div><button id="storage-refresh" class="btn">刷新</button></div>
@@ -90,13 +300,13 @@
 <details class="panel"><summary>整理历史版本</summary><p>自动保存相同内容不会重复创建版本。每份配置和每个草稿保留最近20版；整理时也会缩减已有历史，并回收SQLite空闲空间。当前配置不变。</p><button id="storage-compact" class="btn">整理并压缩数据库</button></details>
 </section>
 <section id="page-guide" class="page">
-  <div class="page-heading"><div><p class="eyebrow">使用指南</p><h1>先看清机会，再投入资源。</h1><p class="muted">从选择角色到读懂结果，用已有库存规划祝圣之霜和启圣之尘。</p></div><span class="tag">全程只给建议</span></div>
+  <div class="page-heading"><div><h1>使用指南</h1><p class="muted">从选择角色到读懂结果，用已有库存规划祝圣之霜和启圣之尘。</p></div><span class="tag">资源消耗由你确认</span></div>
   <div class="guide-grid">
     <article class="panel guide-feature"><span class="tag">创造新底子</span><h2>祝圣之霜</h2><p>指定套装、部位、主属性和两条副属性，定制一件新圣遗物。适合填补缺件，或寻找更好的底子。</p><dl class="cost-list"><div><dt>成本</dt><dd>花羽 1 · 沙 2 · 冠 3 · 杯 4</dd></div><div><dt>次数</dt><dd>同套装每版本最多 2 件</dd></div><div><dt>比较的结果</dt><dd>新件升至 +20 后的整套提升</dd></div></dl><button class="btn primary" data-go="elixir">打开祝圣之霜</button></article>
     <article class="panel guide-feature"><span class="tag">改善现有底子</span><h2>启圣之尘</h2><p>对已有的 +20 五星圣遗物重新分配强化。四种副词条和基础值保留，适合底子合适、强化不理想的物品。</p><dl class="cost-list"><div><dt>成本</dt><dd>花羽 1 · 沙杯冠 2</dd></div><div><dt>保底</dt><dd>全账号共享，节点按 3 → 3 → 4 循环</dd></div><div><dt>比较的结果</dt><dd>保留较好方案后的整套提升</dd></div></dl><button class="btn primary" data-go="dust">打开启圣之尘</button></article>
   </div>
-  <article class="panel guide-block" id="guide-longterm"><h2>长期对照：继续刷取后，这次资源还值多少？</h2><p>两种资源页都可展开“长期对照”，填写未来天数与每天投入这个秘境的树脂。默认关闭，原有即时贪心仍作为主推荐。</p><p>结果显示现在、周期中点与期末：自然刷取能改善多少、只新增某个部位时的机会，以及期末一次定制或重塑的额外收益。自然难替代不等于值得花尘：已经接近底子极限的物品，同样可能没有重塑价值。</p><p>这是固定候选的模拟对照，不是全部预算动态最优。新掉落按全部培养至+20潜力计算；尘在期末使用，期间假设未另行消耗。区间重叠时应保留判断，不把榜单顺序当作确定答案。</p></article>
-<article class="panel guide-block" id="guide-prepare"><h2>从库存开始，再选择角色。</h2><ol class="guide-steps"><li><b>导入或扫描库存</b><p>进入“库存导入”，选择 GOODScanner／莫娜 JSON，检查预览后确认。没有文件时才需要扫描游戏。导入不要求游戏运行。</p></li><li><b>选择角色与预设</b><p>套用预设并核对套装、主属性、权重和暴击计分上限。也可保存自己的角色用途，之后重复使用。当前支持 4+1。</p></li><li><b>先计算，再执行</b><p>先只计算配装或查看霜／尘建议。计算范围只覆盖所选库存，资源建议需要完整 +20 基准。完成游戏中的变化后重新导入或扫描。</p></li></ol><div class="guide-tip">未知装备归属不会当作闲置；缺少定制状态或第四词条的物品保留待核验。霜／尘只提供建议。</div><button class="btn primary" data-go="inventory">准备库存 →</button><button class="btn ghost" data-go="configure">角色与预设 →</button></article>
+  <article class="panel guide-block" id="guide-longterm"><h2>什么时候值得花霜尘？</h2><p>进入「长期规划」选角色和库存。自然刷取预测可以只算刷本，也可对照期末定制或重塑一件。单次用尘时机比较今天重塑与刷后重塑一手。霜尘联合规划比较多手策略和两种材料的用量。</p><p>预算、保底与即时建议共用。换库存、调整评分或完成重塑后，旧报告会标为待更新。重新模拟需要手动点击，重塑时不会自动运行。</p><button class="btn" data-go="planning">打开长期规划 →</button></article>
+<article class="panel guide-block" id="guide-prepare"><h2>从库存开始，再选择角色。</h2><ol class="guide-steps"><li><b>导入或扫描库存</b><p>进入“库存导入”，选择 GOODScanner／莫娜 JSON，检查预览后确认。没有文件时才需要扫描游戏。导入不要求游戏运行。</p></li><li><b>选择角色与预设</b><p>套用预设并核对套装、主属性、权重和暴击计分上限。也可保存自己的角色用途，之后重复使用。四件套要求同套至少四件。2+2 从候选套装中选两种，各至少两件。两种模式的第五件都不限。</p></li><li><b>先计算，再执行</b><p>先只计算配装或查看霜／尘建议。计算范围只覆盖所选库存，资源建议需要完整 +20 基准。完成游戏中的变化后重新导入或扫描。</p></li></ol><div class="guide-tip">未知装备归属不会当作闲置；缺少定制状态或第四词条的物品保留待核验。定制和消费由你确认。</div><button class="btn primary" data-go="inventory">准备库存 →</button><button class="btn ghost" data-go="configure">角色与预设 →</button></article>
   <article class="panel guide-block" id="guide-elixir"><p class="eyebrow">祝圣之霜 · 操作流程</p><h2>比较定制哪一件更值得。</h2><ol class="guide-steps">
     <li><b>选择角色／用途和库存快照</b><p>确认套装、主属性和暴击率计分上限符合这次用途。需要修改权重时，点击“编辑角色规则”。</p></li>
     <li><b>填写预算与该套剩余次数</b><p>例如本次愿意使用 4 个霜，预算就填 4。该套本版本已定制一次，剩余次数填 1。次数按套装共享，不是每个角色各有两次，也不会由这个建议页自动读取或扣减。</p></li>
@@ -106,7 +316,7 @@
   <article class="panel guide-block" id="guide-dust"><p class="eyebrow">启圣之尘 · 操作流程</p><h2>把保底用在合适的现有物品上。</h2><ol class="guide-steps">
     <li><b>选择角色和已有库存</b><p>程序会检查符合该角色约束的满级五星圣遗物，包括可用散件。只评价已有物品，不会自动打开游戏查找或重塑。</p></li>
     <li><b>照游戏填写三个数</b><p>填写可用的尘、当前圣言解明进度（0–5），以及本轮已触发的高阶次数（0、1或2）。它们是全账号共享状态；切换角色不会重置。切换历史配置时也要核对是否仍与游戏一致。</p></li>
-    <li><b>查看当前一次的性价比</b><p>点击“计算重塑建议”。推荐会列出具体圣遗物、该选哪两条副属性、成本和本次实际保底。明细中的“若为三次／四次保底”仅用于比较未来机会，不是现在可以任选的模式。</p></li>
+    <li><b>查看当前一次的性价比</b><p>点击“计算下一手”。推荐会列出具体圣遗物、该选哪两条副属性、成本和本次实际保底。明细中的“若为三次／四次保底”仅用于比较未来机会，不是现在可以任选的模式。</p></li>
     <li><b>信息不足时补录，再决定</b><p>若区间很宽，或物品显示待核验，展开“补录初始底子／定制锁定词条”。只填写从游戏确认的数据；不知道就保留未知。定制件必须填写游戏固定选中的两条。手动重塑后，无论保留哪个结果，都要更新尘数量与全局进度。</p></li>
   </ol><div class="guide-tip">可以保留原结果，所以较差的新结果不会强迫降低配装分数。但尘不会退还，保底进度仍会变化。“可以反悔结果”不等于“没有资源成本”。</div>
   <h3 style="margin-top:28px">一个保底例子</h3><p>假设前两个高阶节点已完成，当前进度是 2/6，接下来都选择消耗 2 个尘的头冠：</p>
@@ -124,9 +334,16 @@
   <details class="panel guide-faq"><summary>为什么有的物品被列为“待核验”？</summary><p>常见原因是定制件缺少锁定词条、补录值与当前属性不相容，或物品底子无法可靠确认。页面会说明具体原因，不会猜出一个看似精确的概率。</p></details>
   <details class="panel guide-faq"><summary>为什么建议里可能选到一个低权重副词条？</summary><p>重塑可保留旧结果，保底改变的是概率分布。某些底子和高门槛下，不直观的两条组合可能有更好的有效收益。因此普通件会比较全部六种组合；仍须结合收益区间判断。</p></details>
   <details class="panel guide-faq"><summary>配置会丢吗？一定要开着游戏或 Agent 吗？</summary><p>配置和草稿保存到本机数据库，计算结果也保存在本地。已有有效库存时，两个建议模块不需要打开游戏，也不依赖 Agent。重新扫描库存、实际强化或换装属于其他工作区功能。</p></details>
-  <details class="panel guide-faq"><summary>这些建议包含未来刷本、整个预算的联合最优吗？</summary><p>目前主要评价当前库存下的单次机会，并提供固定双件定制对照与不同保底条件比较。它没有求解未来刷本、全部霜尘预算跨物品分配的动态全局最优。预算不必花完；继续刷本后可以重新计算。</p></details>
+  <details class="panel guide-faq"><summary>这些建议包含未来刷本、整个预算的联合最优吗？</summary><p>在“长期规划”页选择“霜尘联合规划”，填入预算、定制次数、天数和每日树脂，即可对照现在使用与先刷再用的期末收益。结果来自多条模拟路径与有限步前瞻，更新库存后可重新计算。</p></details>
 </section>
 
-</main><footer>圣遗物工坊 <span id="build-version"></span><span>本地保存 · 自主选择</span></footer></div>
-<div id="toast" role="alert" hidden=""></div><script type="module" src="/app.js"></script>
-</body></html>
+</main>
+<footer>
+  <div class="connection"><span id="connection-dot"></span><span id="connection">正在连接本地服务</span></div>
+  <div class="version-footer"><span id="build-version"></span><button type="button" class="text-action" id="version-footer-check" aria-controls="version-panel">检查更新</button></div>
+</footer>
+</div>
+<div id="toast" role="alert" hidden></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

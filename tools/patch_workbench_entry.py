@@ -73,7 +73,7 @@ def main():
     edit('bin/workbench_goodscanner.rs','    if first=="--replay-equipment-scroll" {',
          '''    if first=="--replay-entry" {
         let cases:Vec<String>=serde_json::from_slice(&std::fs::read(args.next().ok_or_else(||anyhow::anyhow!("frame manifest required"))?)?)?;
-        let model=genshin_scanner::scanner::common::ocr_factory::create_ocr_model("ppocrv6tiny")?;
+        let model=genshin_scanner::scanner::common::ocr_factory::create_ocr_model(&args.next().unwrap_or("ppocrv6tiny".into()))?;
         for filename in cases {
             let frame=image::open(filename)?.to_rgb8();
             println!("{:?}",genshin_scanner::manager::workbench_entry::identify(&frame,model.as_ref()));

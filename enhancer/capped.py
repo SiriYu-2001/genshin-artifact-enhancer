@@ -1,4 +1,4 @@
-"""4+1 optimization and joint roll probabilities with a whole-build CR score cap."""
+"""Whole-build optimization and joint roll probabilities with a CR score cap."""
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -8,7 +8,8 @@ from math import lcm
 import json
 from pathlib import Path
 
-from .model import Bounds, MEANS, ROLLS, SLOTS, UncertainObservation, possible_values
+from .model import Bounds, MEANS, ROLLS, SLOTS, UncertainObservation
+from .set_rules import pair_pool, patterns
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,7 @@ def energy_bounds(artifact,terminal=False):
     main=main_energy(artifact,terminal);result=Bounds(main,main)
     for stat in artifact.stats:
         if stat.key=='enerRech_':
-            values=Bounds(stat.value,stat.value) if stat.exact else possible_values(stat.key,stat.value,1 if stat.pending else 1+artifact.level//4)
+            values=stat.bounds(artifact.level)
             result+=values
     return result
 
@@ -47,8 +48,7 @@ def components(artifact, profile, *, include_pending=True):
     artifact.validate()
     crit, other = Bounds(F(0), F(0)), Bounds(F(0), F(0))
     for stat in artifact.stats:
-        values = (Bounds(stat.value, stat.value) if stat.exact else
-                  possible_values(stat.key, stat.value, 1 if stat.pending else 1 + artifact.level // 4))
+        values = stat.bounds(artifact.level)
         if stat.pending and not include_pending:
             continue
         if stat.key == "critRate_":
@@ -187,9 +187,23 @@ class CappedInventory:
         if not 0<=self.crit_floor<=200:raise ValueError('圣遗物暴击率下限必须在0–200之间')
         if not 0<=self.energy_floor<=300:raise ValueError('圣遗物额外充能下限必须在0–300之间')
         self.buckets = {}
+        self.pool = pair_pool(profile.data)
+        self.groups = {}
+        self.unrestricted = {}
         mature = [a for a in pool if a.level == 20 and profile.allows(a)]
         data = {a.id: components(a, profile) for a in mature}
         for bound in ("lo", "hi"):
+            if self.pool:
+                grouped=defaultdict(list)
+                for a in mature:
+                    cr,other=data[a.id]
+                    point=Point(getattr(cr,bound),getattr(other,bound),(a.id,),main_crit(a),
+                                getattr(energy_bounds(a),bound) if self.energy_floor else F(0))
+                    grouped[a.slot,''].append(point)
+                    if a.set_key in self.pool:grouped[a.slot,a.set_key].append(point)
+                for (slot,label),points in grouped.items():
+                    self.buckets[bound,slot,label]=self._prune(points)
+                continue
             for slot in SLOTS:
                 for target_only in (True, False):
                     self.buckets[bound, slot, target_only] = pareto(
@@ -201,11 +215,73 @@ class CappedInventory:
         self.baseline = (Bounds(max(self.score(p) for p in self.full_lo), max(self.score(p) for p in self.full_hi))
                          if self.full_lo and self.full_hi else None)
         self.best_ids = max(self.full_lo, key=self.score).ids if self.full_lo else ()
+        if self.pool and self.best_ids:
+            order={a.id:SLOTS.index(a.slot) for a in mature}
+            self.best_ids=tuple(sorted(self.best_ids,key=order.get))
 
     def score(self, point):
         return point.other + self.w * min(max(F(0), self.cap - point.main_crit), point.crit)
 
+    def _prune(self,points):
+        return pareto(points,self.cap,self.energy_floor,self.crit_floor)
+
+    def _join(self,left,right):
+        if not left or not right:return ()
+        return self._prune(Point(a.crit+b.crit,a.other+b.other,a.ids+b.ids,
+                                 a.main_crit+b.main_crit,a.energy+b.energy)
+                           for a in left for b in right)
+
+    def _pairs(self,bound,slots):
+        # Keep labels separated until the two distinct-set test is complete.
+        key=bound,slots
+        if key not in self.groups:
+            self.groups[key]={}
+            for label in self.pool:
+                a=self.buckets.get((bound,slots[0],label))
+                b=self.buckets.get((bound,slots[1],label))
+                if a and b:self.groups[key][label]=self._join(a,b)
+        return self.groups[key]
+
+    def _other_pair(self,bound,slots,excluded):
+        pairs=self._pairs(bound,slots)
+        key=bound,slots,excluded if excluded in pairs else None
+        if key not in self.groups:
+            self.groups[key]=self._prune(p for k,points in pairs.items() if k!=excluded for p in points)
+        return self.groups[key]
+
+    def _paired_frontier(self,candidate,bound):
+        slot=candidate.slot if candidate else None
+        label=candidate.set_key if candidate and candidate.set_key in self.pool else ''
+        key=bound,slot,label
+        if key in self.cache:return self.cache[key]
+        choices=[]
+        # The candidate may occupy the unrestricted slot even if it can also
+        # complete a pair. Its actual stats are added by the envelope query.
+        for free in ((slot,) if candidate else SLOTS):
+            if (bound,free) not in self.unrestricted:
+                complete=[]
+                for first,second,off in patterns():
+                    if off!=free:continue
+                    for k,points in self._pairs(bound,first).items():
+                        complete.extend(self._join(points,self._other_pair(bound,second,k)))
+                self.unrestricted[bound,free]=self._prune(complete)
+            four=self.unrestricted[bound,free]
+            choices.extend(four if candidate else self._join(four,self.buckets.get((bound,free,''))))
+        if label:
+            for left,right,free in patterns():
+                if slot==free:continue
+                if slot in right:left,right=right,left
+                partner=left[1] if left[0]==slot else left[0]
+                mate=self.buckets.get((bound,partner,label))
+                any_piece=self.buckets.get((bound,free,''))
+                if mate and any_piece:
+                    pair=self._other_pair(bound,right,label)
+                    choices.extend(self._join(self._join(mate,pair),any_piece))
+        self.cache[key]=self._prune(choices)
+        return self.cache[key]
+
     def frontier(self, candidate, bound):
+        if self.pool:return self._paired_frontier(candidate,bound)
         key = (None if candidate is None else candidate.slot,
                None if candidate is None else candidate.set_key == self.profile.data["set_key"], bound)
         if key in self.cache:
@@ -344,8 +420,8 @@ def build_score(build, profile, displayed=False):
     available = max(F(0), cap - main)
     w = profile.weight("critRate_") / MEANS["critRate_"]
     if displayed:
-        cr = sum(s.value for a in build for s in a.stats if s.key == "critRate_" and not s.pending)
-        other = sum(s.value * profile.weight(s.key) / MEANS[s.key] for a in build for s in a.stats
+        cr = sum(s.scoring_value for a in build for s in a.stats if s.key == "critRate_" and not s.pending)
+        other = sum(s.scoring_value * profile.weight(s.key) / MEANS[s.key] for a in build for s in a.stats
                     if s.key != "critRate_" and not s.pending)
         return other + w * min(cr, available)
     parts = [components(a, profile, include_pending=False) for a in build]

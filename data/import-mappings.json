@@ -145,7 +145,13 @@
     "shimenawaReminiscence": "ShimenawasReminiscence",
     "CelestialGift": "HeavensGift",
     "NightOfTheSkysUnveiling": "RealmMirrorNight",
-    "SilkenMoonsSerenade": "SpinMoonSerenade"
+    "SilkenMoonsSerenade": "SpinMoonSerenade",
+    "EpochalAdvent": "EpochalAdvent",
+    "epochalAdvent": "EpochalAdvent",
+    "Epochal Advent": "EpochalAdvent",
+    "EmpyreanSojourn": "EmpyreanSojourn",
+    "empyreanSojourn": "EmpyreanSojourn",
+    "Empyrean Sojourn": "EmpyreanSojourn"
   },
   "piece_names": {
     "ArchaicPetra": {
@@ -572,6 +578,20 @@
       "flower": "熔铸者的揣度",
       "sands": "熔铸者的计算",
       "goblet": "熔铸者的雅量"
+    },
+    "EpochalAdvent": {
+      "flower": "恩典之华",
+      "plume": "承命之翎",
+      "sands": "含信之晷",
+      "goblet": "坚贞之盏",
+      "circlet": "公义之冕"
+    },
+    "EmpyreanSojourn": {
+      "flower": "尘露一捻",
+      "plume": "清溪拾羽",
+      "sands": "玉漏眠迟",
+      "goblet": "韶景倾杯",
+      "circlet": "晴云选冠"
     }
   },
   "characters": {
@@ -696,10 +716,17 @@
     "Varka": "法尔伽",
     "Xilonen": "希诺宁",
     "YumemizukiMizuki": "梦见月瑞希",
-    "Zibai": "兹白"
+    "Zibai": "兹白",
+    "Anastasya": "安娜丝塔夏",
+    "Danica": "达妮卡",
+    "Mitya": "米提亚",
+    "Valeriy": "瓦列里",
+    "Vesna": "薇斯纳",
+    "Vodyanitsa": "沃雅妮莎"
   },
   "goodscanner_reference": "https://github.com/Anyrainel/GOODScanner/blob/bffc4aad040eac0bb5f10c8b0b2ef86121fb29b5/genshin/src/scanner/common/models.rs",
-  "goodscanner_mapping_source": "https://ggartifact.com/good/mappings.json",
-  "mapping_checked_on": "2026-10-05",
-  "mona_reference": "https://github.com/wormtql/genshin_artifact/blob/main/src/utils/checkImportJson.js"
+  "goodscanner_mapping_source": "https://ggartifact.com/good/genshin_scanner_data.json",
+  "mapping_checked_on": "2026-12-19",
+  "mona_reference": "https://github.com/wormtql/genshin_artifact/blob/main/src/utils/checkImportJson.js",
+  "mapping_revision": "663f2f3ea151be236d223b7fc3860df101edfac4"
 }

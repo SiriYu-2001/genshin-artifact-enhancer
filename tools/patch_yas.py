@@ -174,4 +174,38 @@ text = text[:start] + '''unsafe fn unsafe_capture(rect: Rect<i32>) -> Result<Vec
 capture.write_text(text, encoding="utf-8")
 (ROOT / "yas-genshin/src/bin/yas_readonly.rs").write_text(
     (Path(__file__).parent / "yas_readonly.rs").read_text(encoding="utf-8"), encoding="utf-8")
+# Extend the compatibility reader and its GOOD / Mona exports from the same local catalog.
+import json
+catalog = ROOT.parents[1] / "data"
+pieces = json.loads((catalog/"import-mappings.json").read_bytes())["piece_names"]
+characters = json.loads((catalog/"goodscanner-mappings.json").read_bytes())["characters"]
+artifact = "yas-genshin/src/artifact/artifact.rs"
+export = "yas-genshin/src/export/artifact/"
+slots = {"flower":"Flower", "plume":"Feather", "sands":"Sand", "goblet":"Goblet", "circlet":"Head"}
+new_sets = ("EpochalAdvent", "EmpyreanSojourn")
+def insert_after(name, marker, lines):
+    matches = [s for s in (ROOT/name).read_text(encoding="utf-8").splitlines() if marker in s]
+    if len(matches) != 1:
+        raise ValueError(f"Missing or ambiguous upstream marker: {marker}")
+    edit(name, matches[0], "\n".join([matches[0], *lines]))
+
+insert_after(artifact, "    HeartOfTheFurnace,", [f"    {key}," for key in new_sets])
+insert_after(artifact, "Some(ArtifactSetName::HeartOfTheFurnace)", [
+    "            " + " | ".join(f'"{name}"' for name in pieces[key].values())
+    + f" => Some(ArtifactSetName::{key})," for key in new_sets])
+insert_after(artifact, '"熔铸者的雅量" => Some(ArtifactSlot::Goblet)', [
+    f'            "{name}" => Some(ArtifactSlot::{slots[slot]}),'
+    for key in new_sets for slot, name in pieces[key].items()])
+for file, keys in [("good", new_sets), ("mona_uranai", ("epochalAdvent", "empyreanSojourn")),
+                   ("mingyu_lab", ("epochal_advent", "empyrean_sojourn"))]:
+    insert_after(export + file + ".rs", "ArtifactSetName::HeartOfTheFurnace =>", [
+        f'            ArtifactSetName::{key} => "{alias}",' for key, alias in zip(new_sets, keys)])
+names = "yas-genshin/src/character/character_names.rs"
+known = (ROOT/names).read_text(encoding="utf-8")
+good_source = (ROOT/(export + "good.rs")).read_text(encoding="utf-8")
+owners = {c["n"]["zh"]:c["id"] for c in characters}
+insert_after(names, 'HashSet::from([', [f'        "{n}",' for n in owners if f'"{n}"' not in known])
+insert_after(export + "good.rs", 'Some("艾梅莉埃")', [
+    f'        Some("{n}") => "{key}",' for n, key in owners.items() if f'Some("{n}")' not in good_source])
+
 print("yas source patched")

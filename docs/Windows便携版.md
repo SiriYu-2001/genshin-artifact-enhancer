@@ -1,6 +1,6 @@
 # Windows 便携版与源码构建
 
-普通用户只下载 Release 的 `ArtifactWorkbench-v1.1.0-windows-x64.zip`，完整解压到有写权限的目录，双击 `ArtifactWorkbench.exe` 并允许 Windows 管理员提示。网页会自动打开。不要只复制 EXE。
+普通用户只下载 Release 的 `ArtifactWorkbench-v1.2.0-windows-x64.zip`，完整解压到有写权限的目录，双击 `ArtifactWorkbench.exe` 并允许 Windows 管理员提示。网页会自动打开。不要只复制 EXE。
 
 Windows 包已包含修改版 GOODScanner、内嵌 OCR 模型、离线游戏映射、ONNX Runtime、Python 和所需运行库；兼容用 yas／霜华文件也随包提供。无需另行下载插件、Python、Node、模型或 Agent，也无需手动启动 GOODScanner GUI。扫描、强化和穿戴统一使用包内 GOODScanner，子进程继承主程序权限。支持 Windows x64、16:9 游戏客户区（含 3840×2160）、简体中文。
 
@@ -12,7 +12,9 @@ Windows 包已包含修改版 GOODScanner、内嵌 OCR 模型、离线游戏映�
 
 1. 在“库存导入”选择 GOOD／莫娜 JSON，或进入游戏“背包 → 圣遗物”后扫描。默认扫描当前筛选；扫描全部会清空筛选。
 2. 在“角色与预设”填写主属性、评分、暴击计分封顶及圣遗物额外充能下限。
-3. 先计算配装，再按需强化或穿戴。定制和重塑均由玩家确认消耗。独立工坊可按重塑推荐卡定位物品并选择词条。
+3. 选择「只计算配装」后，在结果页选择一名角色或一个场景，确认穿戴。该操作不会启动强化。
+4. 选择「预览强化」查看候选，确认后才消耗材料。勾选重扫会先操作游戏扫描当前筛选。移出按物品对全队生效，本轮续跑保留。更改起步套装时先重算候选。
+5. 若中断后有消耗待核对，先核对上次结果，再点「预览并继续」。完成后自动穿戴仅在预览中标明开启时执行。定制与重塑仍由玩家手动确认。
 
 扫描和强化会先确认已进入背包圣遗物网格，换装会先确认角色页。可从大世界、背包、普通角色页进入，已识别的圣遗物详情或替换列表会逐层退出。筛选面板和无法确认的弹窗需手动关闭。核对上次强化时应停在原目标的强化页。
 
@@ -43,7 +45,7 @@ Pop-Location
 ```powershell
 python -m pip install -r requirements.txt
 python -m pip install pyinstaller==6.22.3
-python tools/build_windows.py --version v1.1.0 --goodscanner-bin vendor/goodscanner/target/release/workbench_goodscanner.exe
+python tools/build_windows.py --version v1.2.0 --goodscanner-bin vendor/goodscanner/target/release/workbench_goodscanner.exe
 ```
 
 构建器还需要兼容 yas 产物、bin/cocogoat-control.exe 和 onnxruntime.dll；可用 --yas-bin-dir、--frostflake 指定来源。GG 精确导入依赖固定版本 GGScanner v2026.11.27。可从本次 Windows 包的 bin/ggcapture 取得经校验的程序、ONNX Runtime 和公开映射，或用 --ggcapture-dir 指定相同版本的目录。摘要见 enhancer/gg_capture.py。成品 Windows ZIP 已包含这些文件。构建器不复制 runtime，并拒绝覆盖已有输出目录。

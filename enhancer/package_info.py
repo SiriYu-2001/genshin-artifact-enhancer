@@ -18,7 +18,7 @@ def verify_package(root):
     files=manifest.get('files',{})
     required=['ArtifactWorkbench.exe','bin/goodscanner/workbench_goodscanner.exe','bin/onnxruntime.dll',
               'bin/goodscanner/VCRUNTIME140.dll','bin/goodscanner/MSVCP140.dll',
-              'data/goodscanner-mappings.json','web/index.html','web/app.js','web/inventory.js']
+              'data/goodscanner-mappings.json','data/import-mappings.json','web/index.html','web/actions.js','web/app.js','web/inventory.js']
     if manifest.get('gg_capture'):
         from .gg_capture import BINARIES,DATA_FILE
         required.extend('bin/ggcapture/'+name for name in (*BINARIES,DATA_FILE))

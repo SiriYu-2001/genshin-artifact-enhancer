@@ -28,7 +28,7 @@ def offline(config,scan,updates=None):
     return plan(inventory,Campaign.load(config),names)
 
 
-def start(config,scan=None):
+def start(config,scan=None,*,review=None):
     from .execution_backend import require_supported
     require_supported(ROOT,'start')
     campaign=Campaign.load(config)  # Validate everything before game interaction.
@@ -43,13 +43,16 @@ def start(config,scan=None):
     if not coverage['complete']:raise RuntimeError('Incomplete inventory scan')
     directory=ROOT/'runtime'/datetime.now().strftime('campaign-%Y%m%d-%H%M%S-%f')
     directory.mkdir(parents=True)
+    if review:
+        from .upgrade_review import reserved
+        campaign.reserved_ids=sorted(set(campaign.reserved_ids)|set(reserved(scan,review['removed'])))
     snapshot=campaign.snapshot(directory/'config')
     before=allocate(inventory,campaign,names)
     save(directory/'allocation-before.json',before)
     save(directory/'inventory-updates.json',{})
     state={'kind':'campaign','directory':str(directory),'config':str(snapshot),
            'scan_directory':str(scan.resolve()),'status':'prepared','runs':[],'jobs':[],
-           'started':time.time(),'revision':0,'bootstrap_plans':{r['id']:r['bootstrap'] for r in before['demands'] if r.get('bootstrap')}}
+           'started':time.time(),'review':review,'revision':0,'bootstrap_plans':{r['id']:r['bootstrap'] for r in before['demands'] if r.get('bootstrap')}}
     if manifest.exists():manifest.replace(directory/'previous-batch.json')
     save(manifest,state)
     run()
@@ -143,7 +146,10 @@ def run():
     for job in state['jobs'][:-1]:
         if (Path(job['run_directory'])/'pending.json').exists():raise RuntimeError('An earlier job is unresolved')
     sync_updates(state)
-    if state['jobs'] and state['jobs'][-1]['status']!='completed':
+    from .upgrade_review import approved, pause_for_review, reserved
+    if state.get('review'):
+        campaign.reserved_ids=sorted(set(campaign.reserved_ids)|set(reserved(state['scan_directory'],state['review']['removed'])))
+    if state['jobs'] and state['jobs'][-1]['status'] not in ('completed','replanned'):
         if not execute_current(state,names):return
     previous=read(directory/'allocation-before.json')
     decision_cache={}
@@ -164,6 +170,10 @@ def run():
             state['status']='finished-with-deferred' if deferred else 'finished'
             save(manifest,state);report(state,current)
             print(json.dumps({'status':state['status'],'remaining_eligible':0,'directory':str(directory)},ensure_ascii=False),flush=True)
+            return
+        if not approved(state,selected['demand_id'],selected['candidate']):
+            pause_for_review(manifest,state)
+            report(state,current)
             return
         state['status']='running'
         report(state,current)

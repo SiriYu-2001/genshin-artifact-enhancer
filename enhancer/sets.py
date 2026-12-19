@@ -17,4 +17,5 @@ SET_LABELS = {
     'RealmMirrorNight':'穹境示现之夜','AubadeOfMorningstarAndMoon':'晨星与月的晓歌',
     'ADayCarvedFromRisingWinds':'风起之日','HeavensGift':'天之美赐',
     'DisenchantmentInDeepShadow':'影中沉凝的幻灭','ScarletProof':'血红之证','HeartOfTheFurnace':'炉火融炼之心',
+    'EpochalAdvent':'肇史之遗','EmpyreanSojourn':'遥天奉翠华引',
 }

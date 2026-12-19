@@ -364,6 +364,53 @@ def exact_roll_counts(steps,rolls):
     return tuple((tuple(F(v,scale) for v,scale in zip(point,scales)),n) for point,n in states.items())
 
 
+@lru_cache(maxsize=32)
+def _tails(keys, weights, rolls, energy_floor):
+    """Suffix sums of score × multiplicity, aligned with the exact CDF."""
+    if energy_floor:
+        groups, denominator = energy_joint_distribution(keys, weights, rolls)
+    else:
+        rows, denominator = joint_distribution(keys, weights, rolls)
+        groups = ((cr, F(0), scores, counts) for cr, scores, counts in rows)
+    result = []
+    for cr, er, scores, counts in groups:
+        tail = [F(0)] * len(counts)
+        for i in reversed(range(len(scores))):
+            tail[i] = tail[i+1] + scores[i] * (counts[i+1] - counts[i])
+        result.append((cr, er, scores, counts, tuple(tail)))
+    return result, denominator
+
+
+def expected_gain(candidate, profile, prepared):
+    """Bounds for E[max(best build using this item - incumbent, 0)].
+
+    An infeasible completion contributes zero. Only call with a mature
+    baseline and a known ordinary item (unknown origins need verification).
+    """
+    if prepared.baseline is None or candidate.special != 'ordinary':
+        return None
+    crit, other = components(candidate, profile)
+    floor = bool(prepared.energy_floor)
+    energy = energy_bounds(candidate, terminal=True) if floor else Bounds(F(0), F(0))
+    keys = tuple(sorted(s.key for s in candidate.stats))
+    groups, denominator = _tails(keys, tuple(profile.weight(k) for k in keys),
+                                 candidate.random_rolls_left, floor)
+    main = main_crit(candidate, terminal=True)
+    values = []
+    for side, incumbent in [('lo', prepared.baseline.hi), ('hi', prepared.baseline.lo)]:
+        envelope = prepared.complement(candidate, side)
+        total = F(0)
+        for cr, er, scores, counts, tail in groups:
+            rest = envelope.query(getattr(crit, side)+cr, main, getattr(energy, side)+er)
+            if rest is None:
+                continue
+            cutoff = incumbent - getattr(other, side) - rest
+            start = bisect_right(scores, cutoff)
+            total += tail[start] - cutoff * (counts[-1]-counts[start])
+        values.append(float(total / denominator))
+    return values
+
+
 def evaluate_capped(candidate, pool, profile, prepared=None):
     if not profile.allows(candidate):
         return {"id": candidate.id, "action": "skip", "reason": "profile_or_reservation"}

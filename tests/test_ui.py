@@ -50,8 +50,12 @@ class UIConfigTests(unittest.TestCase):
         from enhancer import ui_worker
         with TemporaryDirectory() as tmp:
             root=Path(tmp);(root/'runtime').mkdir()
-            save(root/'runtime/active-batch.json',{'status':'running','current':'scan:1'})
-            req=root/'request.json';save(req,{'kind':'resume','output':str(root/'result.json')})
+            save(root/'runtime/active-batch.json',dict(status='stopped',current='scan:1',runs=[],
+                directory=str(root/'runtime'),profile=str(root/'profile.json'),scan_directory=str(root/'scan')))
+            from enhancer.upgrade_review import inputs
+            stamp=inputs(root/'runtime','resume')[2]
+            req=root/'request.json';save(req,{'kind':'resume','output':str(root/'result.json'),
+                'review':dict(mode='resume',allowed=[['single',1,False]],removed=[],stamp=stamp)})
             with patch.object(ui_worker,'ROOT',root),patch.object(ui_worker.sys,'argv',['worker',str(req)]),\
                  patch('enhancer.game_lease.GameLease',return_value=nullcontext()),\
                  patch('enhancer.__main__.ensure_controller'),patch('enhancer.batch.main',side_effect=RuntimeError('read failed')):

@@ -13,3 +13,8 @@
 - GG 精确导入使用独立的、未修改的 Windows GGScanner v2026.11.27。随工坊配套的是该版本的可执行文件、对应 ONNX Runtime 和已校验的公共游戏映射。对应源码、依赖声明及第三方告示见 [固定版本](https://github.com/Anyrainel/GGScanner/tree/v2026.11.27) 和 [上游告示](https://github.com/Anyrainel/GGScanner/blob/v2026.11.27/THIRD_PARTY_NOTICES.md)。登录库存只通过本机的只读导出接口取得。
 - Character portraits are Genshin Impact artwork © miHoYo. The software license does not cover the artwork.
 - GGScanner is an optional, separate component. See licenses/GGScanner-v2026.11.27-NOTICES.md. psutil and pywin32 retain their respective licenses.
+
+## 7.3 游戏数据与头像
+
+- 角色、套装及物品编号来自 [GGScanner 公开映射](https://ggartifact.com/good/genshin_scanner_data.json)，快照 663f2f3ea151be236d223b7fc3860df101edfac4。
+- 角色识别用的 Anastasya.webp 和 Danica.webp 来自定制版所附的 [霜月工坊 v8.0.0.1 角色图](https://github.com/TwiceDrop/genshin_artifact/tree/v8.0.0.1/src/images/character-portraits)。游戏美术归 miHoYo / HoYoverse 等原权利人所有，不属于本项目软件许可证的授权范围。

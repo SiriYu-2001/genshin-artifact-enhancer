@@ -20,13 +20,13 @@ BINARIES = {
     "onnxruntime.dll": "579b636403983254346a5c1d80bd28f1519cd1e284cd204f8d4ff41f8d711559",
 }
 DATA_FILE = "data/genshin_scanner_data.json"
-DATA_SHA = "fed86fd1734b7d391f60b840b9553b0b03d65cf274fe32190151e10ec1d3b48c"
+DATA_SHA = "4e2fce77cd467475638a0307cab45ffc250a6c0d1484b73bc3ff9264661236ea"
 STAGED = "received-good.pending"
 LIMIT = 10*1024*1024
 KIND = "gg-import"
 
 
-def stage_bundle(source, destination, *, initialize_cache=False):
+def stage_bundle(source, destination, *, initialize_cache=False, public_data=None):
     """Copy only public, pinned dependencies. Never copy a scanner's user data."""
     source, destination = Path(source), Path(destination)
     (destination/"data").mkdir(parents=True, exist_ok=True)
@@ -37,9 +37,14 @@ def stage_bundle(source, destination, *, initialize_cache=False):
         if hashlib.sha256((destination/name).read_bytes()).hexdigest() != digest:
             raise ValueError(f"精确导入组件 {name} 与已验证版本不匹配。")
     try:
-        cache = json.loads((source/DATA_FILE).read_text(encoding="utf-8-sig"))
-        data = cache["data"]
-        fetched_at = int(cache["fetchedAt"])
+        if public_data is None:
+            cache = json.loads((source/DATA_FILE).read_text(encoding="utf-8-sig"))
+            data = cache["data"]
+            fetched_at = int(cache["fetchedAt"])
+        else:
+            # Packaging: use the reviewed public snapshot, never a local account cache.
+            data = json.loads(Path(public_data).read_bytes())
+            fetched_at = int(time.time())
     except (OSError,ValueError,TypeError,KeyError) as exc:
         raise ValueError("GGScanner 公共映射缺失或损坏，请重新解压完整工坊包。") from exc
     canonical = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",",":")).encode()

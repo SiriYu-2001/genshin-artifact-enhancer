@@ -45,7 +45,9 @@
     "HeavensGift": "天之美赐",
     "DisenchantmentInDeepShadow": "影中沉凝的幻灭",
     "ScarletProof": "血红之证",
-    "HeartOfTheFurnace": "炉火融炼之心"
+    "HeartOfTheFurnace": "炉火融炼之心",
+    "EpochalAdvent": "肇史之遗",
+    "EmpyreanSojourn": "遥天奉翠华引"
   },
   "names": {
     "ArchaicPetra": {
@@ -472,6 +474,20 @@
       "flower": "熔铸者的揣度",
       "sands": "熔铸者的计算",
       "goblet": "熔铸者的雅量"
+    },
+    "EpochalAdvent": {
+      "flower": "恩典之华",
+      "plume": "承命之翎",
+      "sands": "含信之晷",
+      "goblet": "坚贞之盏",
+      "circlet": "公义之冕"
+    },
+    "EmpyreanSojourn": {
+      "flower": "尘露一捻",
+      "plume": "清溪拾羽",
+      "sands": "玉漏眠迟",
+      "goblet": "韶景倾杯",
+      "circlet": "晴云选冠"
     }
   },
   "characters": {
@@ -596,7 +612,13 @@
     "Varka": "法尔伽",
     "Xilonen": "希诺宁",
     "YumemizukiMizuki": "梦见月瑞希",
-    "Zibai": "兹白"
+    "Zibai": "兹白",
+    "Anastasya": "安娜丝塔夏",
+    "Danica": "达妮卡",
+    "Mitya": "米提亚",
+    "Valeriy": "瓦列里",
+    "Vesna": "薇斯纳",
+    "Vodyanitsa": "沃雅妮莎"
   },
   "rolls": {
     "hp": [

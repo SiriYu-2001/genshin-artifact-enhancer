@@ -1,5 +1,6 @@
 import {createInventoryUI} from './inventory.js';
 import {installPickers} from './picker.js';
+import {showCandidates,wearControls} from './actions.js';
 import {installUpdateCheck} from './updates.js';
 import {choiceName,reportCaption,resultHeading,usageName,loadoutCaption} from './target-labels.js';
 import {storageUI} from './storage.js';
@@ -29,12 +30,19 @@ const PORTRAITS = [
   '芭芭拉', '丽莎', '丝柯克', '塔利雅', '伊涅芙', '菈乌玛', '爱诺', '菲林斯', '奈芙尔', '杜林', '雅珂达', '哥伦比娅',
   '兹白', '叶洛亚', '法尔伽', '莉奈娅', '尼可', '洛恩', '布伦妮', '桑多涅', '奥黛塔', '阿罗夏',
 ];
+const EXTRA_PORTRAITS = new Map([
+  ['安娜丝塔夏', 'anastasya'], ['Anastasya', 'anastasya'],
+  ['达妮卡', 'danica'], ['Danica', 'danica'],
+]);
 function portrait(character, aliases=[]) {
   const names = [character, ...(Array.isArray(aliases) ? aliases : [])];
   if (character === '木偶') names.push('桑多涅');
   if (character === '少女') names.push('哥伦比娅');
-  const index = names.map(name => PORTRAITS.indexOf(name)).find(i => i >= 0);
-  if (index === undefined) return '<span class="portrait anonymous" aria-hidden="true">✦</span>';
+  const name = names.find(n => PORTRAITS.includes(n) || EXTRA_PORTRAITS.has(n));
+  const extra = EXTRA_PORTRAITS.get(name);
+  if (extra) return `<span class="portrait ${extra}" aria-hidden="true"></span>`;
+  const index = PORTRAITS.indexOf(name);
+  if (index < 0) return '<span class="portrait anonymous" aria-hidden="true">✦</span>';
   const left = (index % 12) * 100 / 11;
   const top = Math.floor(index / 12) * 100 / 9;
   return `<span class="portrait" style="background-position:${left}% ${top}%" aria-hidden="true"></span>`;
@@ -229,9 +237,16 @@ function renderLibrary(){
   $('loadout-list').innerHTML=catalog.loadouts.length?catalog.loadouts.map(l=>`<article class="panel loadout-card"><label class="check-line"><input type="checkbox" value="${esc(l.id)}" class="loadout-check">${portrait(l.character)}${esc(l.character)}<span class="tag">v${l.revision}</span></label><p class="small muted">${esc(loadoutCaption(l,catalog.sets))}</p>${l.items.map(a=>`<div class="loadout-item"><span>${SLOT[a.attributes.slot]}</span><span>${esc(a.name)}</span><small>+${a.attributes.level} · ${STAT[a.attributes.main]||a.attributes.main}</small></div>`).join('')}</article>`).join(''):'<div class="empty-state"><h3>还没有保存配装</h3><p>完成只计算后，点击“保存为本地配装”。</p></div>';
 }
 function itemTable(items){return `<div class="table-wrap"><table><thead><tr><th>部位</th><th>圣遗物</th><th>主属性</th><th>当前装备者（快照）</th></tr></thead><tbody>${items.map(a=>`<tr><td>${SLOT[a.slot]||'—'}</td><td>${esc(a.name||a.id)}${a.substats?`<br><small>${a.substats.map(s=>esc(STAT[s.key]||s.key)+' '+s.value).join(' · ')}</small>`:''}</td><td>${esc(STAT[a.main]||a.main||'—')}</td><td>${esc(a.equipped||'闲置')}</td></tr>`).join('')}</tbody></table></div>`;}
-function renderResults(result){
+function renderResults(result,job){
   if(!result)return;
   latestResult=result;$('download-result').disabled=false;
+  const host=$('results');
+  document.querySelector('.result-heading h2').textContent=result.kind==='enhance-preview'?'强化候选':'配装结果';
+  if(result.kind==='enhance-preview'){
+    showCandidates(host,result,job.id,{slot:SLOT,stat:STAT,sets:catalog.sets,submit:submitAction,back:()=>$('return-config').click()});
+    return;
+  }
+  if(result.review_needed){host.className='panel';host.textContent='重算后出现未确认的新目标，已暂停。点击「预览并继续」核对下一批候选。';return;}
   if(result.kind==='gg-import'&&result.status==='completed'){$('results').className='panel';$('results').textContent=`GG 精确导入完成，已保存 ${result.five_star} 件五星圣遗物，其中 ${result.full_roll_history} 件具备完整档位。`;return;}
   if(result.status==='stopped'){$('results').className='panel';$('results').textContent='任务已停止。已完成的记录保留，可回到库存导入或配置页面开始新任务。';return;}
   if(result.kind==='dust'){$('results').className='panel';$('results').textContent='启圣之尘建议已保存，请在“启圣之尘”页查看。';return;}
@@ -244,13 +259,15 @@ function renderResults(result){
   if(rows){html=rows.map(r=>`<article class="panel result-card"><div class="panel-heading">${portrait(r.character)}<div><h2>${esc(resultHeading(r,catalog.sets))}</h2><p class="small muted">${esc([r.status==='ready'?'完整配装':r.status==='bootstrap'?'建立起始套装':'暂无可行组合',usageName(r.name,resultHeading(r,catalog.sets))].filter(Boolean).join(' · '))}</p></div><div class="score">${r.score==null?'—':r.score.toFixed(4)} <small>分</small></div></div><div class="result-meta">${r.threshold!=null?`<span>强化阈值 ${+(r.threshold*100).toFixed(6)}%</span>`:""}<span>达标候选 ${r.eligible_count??0}</span>${r.artifact_crit_rate_total!=null?`<span>圣遗物暴击 ${r.artifact_crit_rate_total.toFixed(1)}% / ≥${r.artifact_crit_rate_min??0}%</span>`:""}${r.artifact_energy_recharge_total!=null?`<span>额外充能 ${r.artifact_energy_recharge_total.toFixed(1)}% / ≥${r.artifact_energy_recharge_min??0}%</span>`:""}<span>暂缓候选 ${r.deferred_count??0}</span><span>独立上限 ${r.independent_score?.toFixed(4)??'—'}</span>${r.gain!=null?`<span>变化 ${r.gain>=0?'+':''}${r.gain.toFixed(4)}</span>`:''}</div>${r.bootstrap?`<p class="notice">起始套装预计得分 ${r.bootstrap.expected_score_lower_model.toFixed(3)}；全部下限达标概率估计 ${(r.bootstrap.feasibility_probability_estimate*100).toFixed(1)}%。${r.bootstrap.samples} 次模拟，${r.bootstrap.search_limited?'已达搜索上限，仅为当前找到的最佳方案':'已完成采样目标的组合搜索'}。先培养这套起点，形成满级基准后再使用概率阈值。</p>`:''}${itemTable(r.items||[])}</article>`).join('');
     if(result.transfers?.length)html+=`<div class="panel"><h3>让装关系</h3>${result.transfers.map(t=>`<p class="small">${esc(t.from_character)}${t.outside_list?'（名单外）':''} → ${esc(t.to_demand)}：${esc(t.name)}</p>`).join('')}</div>`;
     if(result.conflicts?.length)html+=`<p class="warning">${result.conflicts.length} 件装备存在同时使用冲突。</p>`;
-  }else if(result.scores){html=`<article class="panel"><h2>强化前后</h2><div class="table-wrap"><table class="score-table"><thead><tr><th>模式</th><th>起点</th><th>当前</th><th>提升</th></tr></thead><tbody>${Object.entries(result.scores).map(([k,s])=>`<tr><td>${k==='borrow'?'允许借用':'不借用'}</td><td>${s.before?.toFixed(4)??'—'}</td><td>${s.after?.toFixed(4)??'—'}</td><td>${s.gain?.toFixed(4)??'—'}</td></tr>`).join('')}</tbody></table></div><p class="small muted">达标候选 ${result.remaining_count??0} · 暂缓候选 ${result.deferred_count??0} · 强化确认 ${result.confirmations??0} 次</p></article>`;
+  }
+  if(result.scores){html+=`<article class="panel"><h2>强化前后</h2><div class="table-wrap"><table class="score-table"><thead><tr><th>模式</th><th>起点</th><th>当前</th><th>提升</th></tr></thead><tbody>${Object.entries(result.scores).map(([k,s])=>`<tr><td>${k==='borrow'?'允许借用':'不借用'}</td><td>${s.before?.toFixed(4)??'—'}</td><td>${s.after?.toFixed(4)??'—'}</td><td>${s.gain?.toFixed(4)??'—'}</td></tr>`).join('')}</tbody></table></div><p class="small muted">达标候选 ${result.remaining_count??0} · 暂缓候选 ${result.deferred_count??0} · 强化确认 ${result.confirmations??0} 次</p></article>`;
   }else if(result.scan_directory){html='<div class="panel"><h2>扫描完成</h2><p class="muted">库存已保存，可以回到配置页预览或复用本次扫描。</p></div>';
-  }else if(result.error){html=`<div class="panel"><h2>需要处理</h2><p class="warning">${esc(result.error)}</p></div>`;}
+  }else if(result.error&&!html){html=`<div class="panel"><h2>需要处理</h2><p class="warning">${esc(result.error)}</p></div>`;}
   if(result.error&&!html.includes('需要处理'))html+=`<article class="panel"><h2>需要处理</h2><p class="warning">${esc(result.error)}</p></article>`;
   if(result.review_items?.length)html+=`<article class="panel"><h2>暂缓的候选与未配齐的需求</h2><p class="small muted">这不是“强化结果待核对”：以下项目没有被强制强化，也不阻止已可行配装的穿戴。</p>${result.review_items.map(r=>`<div class="result-card"><h3>${esc(r.demand? r.demand+' · ':'')}${esc(r.name)}${r.level!=null?' · +'+r.level:''}</h3><p>${esc(r.reason)}</p>${r.probability_lower!=null?`<p>提升概率 ${(r.probability_lower*100).toFixed(2)}%–${(r.probability_upper*100).toFixed(2)}%${r.threshold!=null?' · 阈值 '+(r.threshold*100).toFixed(2)+'%':''}</p>`:''}<p class="small muted">${esc(r.suggestion)}</p></div>`).join('')}<div class="button-row"><button class="btn" data-go="configure">调整角色配置</button><button class="btn" data-go="inventory">更新库存</button></div></article>`;
   if(result.equipment?.length)html+=result.equipment.map(r=>`<article class="panel result-card"><h2>${esc(r.character)} · 穿戴核验</h2><p class="small muted">已核验 ${r.verified_slots}/5 部位 · 实际变更 ${r.changed} 件</p>${r.items.map(a=>`<p class="small">${SLOT[a.slot]} · ${esc(a.name)} · ${a.status==='equipped'?'已穿戴':'原本正确'}</p>`).join('')}</article>`).join('');
   if(html){$('results').className='';$('results').innerHTML=(result.snapshot?.ownership_stale?'<div class="panel note-panel"><p class="warning">这是历史快照计算结果。快照之后发生过换装，表中的装备者与让装关系可能已变化；不借用规划需要新的归属数据。</p></div>':'')+html;}
+  if(result.wear&&!result.error&&['completed','deferred'].includes(job?.status))wearControls(host,result.wear,job.id,submitAction);
 }
 function detailFromLogs(logs){for(let i=logs.length-1;i>=0;i--){try{const x=JSON.parse(logs[i]);if(x.message)return x.message;if(x.phase==='good_enhancement'&&x.stage==='open'&&x.target_set)return `正在定位${x.off_piece?'散件候选':'目标圣遗物'}：${x.target_set} · ${x.target_name||''}。${x.off_piece?'这件可来自其他套装，最终配装仍须满足目标套装约束。':''}`;if(x.phase==='good_enhancement')return ({open:'正在定位并核实圣遗物…',step:'正在阶段放入并核验素材…',reconcile:'正在核对上次强化结果…',leave:'正在保存结果并返回背包…'}[x.stage]||'正在核实游戏画面…');if(x.phase==='dust')return `启圣之尘：已分析 ${x.done}/${x.total} 件，不操作游戏。`;if(x.phase==='elixir')return `祝圣之霜：已枚举 ${x.done}/${x.total} 种选择，不操作游戏。`;if(x.phase==='elixir_pairs')return '正在比较两次定制的固定候选方案，不操作游戏。';if(x.level!==undefined&&x.probability_before!==undefined)return x.probability_before==null?`正在建立起始套装：当前 +${x.level}。`:`当前 +${x.level}，上一步提升概率 ${(x.probability_before*100).toFixed(2)}%。`;if(x.eligible!==undefined)return `库存重算：${x.eligible} 件候选达到概率阈值。`;if(x.phase==='equipping_final_builds')return '强化已结束，正在按优先级穿戴最终配装。';if(x.stopped)return '单件决策已结束，正在更新库存并重算下一件。';if(x.phase==='planning')return `正在为 ${x.demands} 个需求计算配装与强化概率，本阶段不操作游戏。`;if(x.phase==='bgi_equipment')return `BGI · ${x.character||''} · ${x.stage==='equipment'?'穿戴核验':'定位目标'} ${x.completed??x.checked??0}/${x.total||'…'}`;if(x.phase==='scanning'&&x.backend==='BGI')return `BGI 已检查 ${x.visited??x.completed??0} 件，读到 ${x.accepted??0} 件五星；按可见列表末尾结束。`;if(x.phase==='scanning')return x.scope==='current'?`正在扫描当前筛选：已检查 ${x.completed??0} 件，总数将在到达列表末尾后确定。`:x.backend==='GOODScanner'?`GOODScanner 正在扫描全库：${x.completed??0} / ${x.total||'读取中'}。`:'正在扫描库存…';if(x.phase==='good_equipment')return `GOODScanner · ${x.stage==='preflight'?'核验五件是否存在':x.stage==='verify'?'复核属性和归属':'执行穿戴'} · ${x.completed??0}/${x.total||5}`;if(x.phase==='enhancing'&&x.demand)return `正在培养 ${x.character||""} · ${x.candidate?.name||"圣遗物"}${x.candidate?.bootstrap?" · 建立起始套装":x.threshold!=null?` · 强化阈值 ${+(x.threshold*100).toFixed(6)}%`:""}。`;if(x.scan_finished)return '扫描完成，正在计算最优配装。';if(x.preflight)return `换装预检：${x.preflight}`;if(x.slot&&x.status)return `部位 ${SLOT[x.slot]}：${x.status==='equipped'?'穿戴已核验':'原本正确，跳过'}`;}catch{}}return '本地脚本正在处理，请保持游戏界面可用。';}
 async function refreshState(){
@@ -264,7 +281,7 @@ async function refreshState(){
     if(profile().set_requirement==='2+2')$('elixir-calculate').disabled=true;
     $('save-engine').disabled=busy;
     window.__unfinishedBatch=!!state.unfinished_batch;$('return-config').disabled=busy;$('reconciliation-notice').hidden=!state.needs_reconciliation;
-    window.__needsReconciliation=state.needs_reconciliation;$('resume').textContent=state.needs_reconciliation?'核对上次结果':'继续上次进度';$('resume').disabled=busy||!(state.can_resume||state.needs_reconciliation);$('stop').disabled=!(state.can_stop??(busy||state.unfinished_batch));
+    window.__needsReconciliation=state.needs_reconciliation;$('resume').textContent=state.needs_reconciliation?'核对上次结果':'预览并继续';$('resume').disabled=busy||!(state.can_resume||state.needs_reconciliation);$('stop').disabled=!(state.can_stop??(busy||state.unfinished_batch));
     $('equipment-recovery').hidden=!state.equipment_recovery;$('retry-equip').disabled=busy||!!state.needs_reconciliation||!!state.unfinished_batch;$('retry-equip-borrow').disabled=busy;
     if(state.equipment_recovery)$('equipment-recovery-detail').textContent=(state.equipment_recovery.characters||[]).join('、')+'。'+state.equipment_recovery.hint;
     const job=state.job;activeElixirJob=busy&&job?.kind==='elixir'?job.id:null;$('elixir-stop').hidden=!activeElixirJob;if(!job)return;
@@ -275,30 +292,66 @@ async function refreshState(){
       $('elixir-status').textContent=job.status==='running'?detail:job.status==='completed'?'建议已计算并保存，可切换优先目标查看。':job.status==='stopped'?'本次计算已停止，设置已保留。':job.result?.error||'计算失败，请查看运行日志。';
     }
     const labels={running:'任务正在运行',completed:'任务完成',deferred:'强化已结束，部分候选暂缓',failed:'任务已停止，需要处理',stopped:'本轮已结束，进度已保存'};
-    const kind={'gg-import':'GG 精确导入',preview:'离线配装计算',scan:'扫描库存',reconcile:'核对上次结果',start:'序贯强化',resume:'继续强化',equip:'保存配装穿戴','retry-equip':'恢复穿戴',elixir:'祝圣之霜建议',dust:'启圣之尘建议','farm-forecast':'自然刷取预测','dust-timing':'单次用尘时机','resource-plan':'霜尘联合规划'};
+    const kind={'enhance-preview':'强化预览','gg-import':'GG 精确导入',preview:'离线配装计算',scan:'扫描库存',reconcile:'核对上次结果',start:'序贯强化',resume:'继续强化',equip:'独立穿戴','retry-equip':'恢复穿戴',elixir:'祝圣之霜建议',dust:'启圣之尘建议','farm-forecast':'自然刷取预测','dust-timing':'单次用尘时机','resource-plan':'霜尘联合规划'};
     $('run-title').textContent=state.stopping?'正在停止输入并退出后台':labels[job.status]||job.status;$('run-dot').className='status-dot '+job.status;
     const sec=Math.floor(((job.finished||Date.now()/1000)-job.started));$('elapsed').textContent=`${kind[job.kind]} · ${Math.floor(sec/60)}分${sec%60}秒`;
     $('run-detail').textContent=job.status==='running'?detailFromLogs(job.logs):job.status==='failed'?(job.result?.error||'请展开日志查看原因。未确认的操作不会自动重复提交。'):job.status==='deferred'?'达标候选已处理完。暂缓原因和处理建议见下方明细，不需要强行确认。':job.status==='stopped'?'可以开始其他任务，也可以选择继续上次进度。':'结果与记录已保存到本机。';
+    if(job.kind==='enhance-preview'&&job.status==='completed'){
+      $('run-title').textContent='预览完成，尚未执行强化';
+      $('run-detail').textContent='核对候选，移出不想培养的圣遗物。只有点击确认才会执行。';
+    }
+    if(job.result?.review_needed){$('run-title').textContent='发现新候选，已暂停';$('run-detail').textContent='请选择「预览并继续」，已确认的强化进度会保留。';}
     if(state.stopping)$('run-detail').textContent='正在确认工作进程和游戏后台退出。完成后可以导入库存或开始新任务。';
     else if(state.stop_error)$('run-detail').textContent='停止未完成：'+state.stop_error;
     else if(job.status==='stopped')$('run-detail').textContent=state.equipment_recovery?'强化进度已保留，可使用下方入口恢复穿戴。':state.can_resume?'已停止，可以继续上次强化或开始其他任务。':job.kind==='scan'?'已停止。扫描不能续扫，请回到“库存导入”重新扫描或导入 JSON。':'本轮已结束，已完成的进度保留；可以开始其他任务。';
     if(!busy&&!state.stop_error&&state.needs_reconciliation&&['start','resume','reconcile'].includes(job.kind))$('run-detail').textContent='本次任务已停止，上次强化结果仍待核对。可返回配置重新计算，或重新扫描 / 导入库存；自动强化与穿戴暂不可用。';
     $('run-progress').hidden=!busy;$('logs').textContent=job.logs.join('\n')||'等待脚本输出…';
     $('save-loadouts').disabled=busy||!job.result?.demands||!['completed','deferred'].includes(job.status);
-    const stamp=JSON.stringify(job.result);if(stamp!==renderStamp){renderStamp=stamp;renderResults(job.kind==='elixir'&&job.result?.kind==='elixir'?{...job.result,calculated_at:job.finished}:job.result);}
+    const stamp=job.id+job.status+JSON.stringify(job.result);if(stamp!==renderStamp){renderStamp=stamp;renderResults(job.kind==='elixir'&&job.result?.kind==='elixir'?{...job.result,calculated_at:job.finished}:job.result,job);}
     if(!busy&&window.__lastBusy){catalog=await api('/api/catalog');renderCatalog();if(job.kind==='scan'&&job.result?.snapshot_id){$('snapshot').value=job.result.snapshot_id;$('fresh-scan').checked=false;snapshotNote();inventoryPanel?.render();persist();}}
     window.__lastBusy=busy;
+    if(nextScan && nextScan.id===job.id && !busy){
+      const pending=nextScan;nextScan=null;
+      if(job.status==='completed'&&job.result?.snapshot_id){
+        $('fresh-scan').checked=false;
+        await submitAction({kind:'enhance-preview',mode:'start',config_id:pending.config,snapshot_id:job.result.snapshot_id});
+      }
+    }
   }catch(e){$('connection-dot').className='';$('connection').textContent='本地服务未连接';}
 }
 async function saveCurrent(){if(!validateForm($('profile-form')))throw Error('请补全有效的数字与角色配置');const result=await api('/api/config',{id:configId,config:serializeDraft(draft,active)});configId=result.id;persist();$('save-state').textContent='已保存到本地数据库';if(result.recovered_missing)notify('原配置记录不存在，已将当前表单保存为新配置');return result.id;}
+let nextScan=null, submitting=false, submittedDraft='';
+const actionContext=()=>JSON.stringify([configId,$('snapshot').value,serializeDraft(draft,active)]);
+async function submitAction(data,afterScan=null){
+  if(submitting)return;
+  submitting=true;
+  try{
+    if((data.kind==='start'||data.result_job||data.previous)&&submittedDraft&&submittedDraft!==actionContext()){
+      throw Error('当前配置或库存选择已更改，请重新计算。');
+    }
+    const reply=await api('/api/jobs',data);
+    nextScan=afterScan?{id:reply.id,config:afterScan}:null;
+    submittedDraft=actionContext();
+    renderStamp='';latestResult=null;
+    $('download-result').disabled=true;
+    $('results').className='empty-state';
+    $('results').innerHTML='<h3>正在准备本次任务</h3><p>正在读取库存，请稍候。</p>';
+    showPage('run');
+  }catch(e){notify(e.message,true);return;}
+  finally{submitting=false;}
+  await refreshState();
+}
 async function launch(kind,scope="current"){
-  if(['preview','equip'].includes(kind)&&!$('snapshot').value){showPage('inventory');throw Error('请先导入或扫描库存');}
+  const fresh=kind==='start'&&$('fresh-scan').checked;
+  if(['preview','equip','start'].includes(kind)&&!fresh&&!$('snapshot').value){showPage('inventory');throw Error('请先导入或扫描库存');}
   const data={kind};if(['start','preview'].includes(kind))data.config_id=await saveCurrent();
+  if(fresh)return submitAction({kind:'scan',scope:'current'},data.config_id);
   if(['start','preview','equip'].includes(kind))data.snapshot_id=$('snapshot').value;
-  if(kind==='start')data.fresh=$('fresh-scan').checked;if(kind==='scan'||kind==='start')data.scope=scope;
+  if(kind==='start'||kind==='resume'){data.kind='enhance-preview';data.mode=kind;}
+  if(kind==='scan')data.scope=scope;
   if(kind==='retry-equip'){data.allow_borrow=$('retry-equip-borrow').checked;$('retry-equip-borrow').checked=false;}
   if(kind==='equip')data.ids=[...document.querySelectorAll('.loadout-check:checked')].map(x=>x.value);
-  await api('/api/jobs',data);renderStamp='';latestResult=null;$('results').className='empty-state';$('results').innerHTML='<h3>正在准备本次任务</h3><p>结果由实际库存计算，不使用示例数据。</p>';showPage('run');await refreshState();
+  await submitAction(data);
 }
 function events(){
   installPickers({

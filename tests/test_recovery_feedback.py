@@ -167,7 +167,7 @@ class RecoveryTests(unittest.TestCase):
     def test_package_fails_before_startup_when_file_missing_or_mixed(self):
         required=['ArtifactWorkbench.exe','bin/goodscanner/workbench_goodscanner.exe','bin/onnxruntime.dll',
                   'bin/goodscanner/VCRUNTIME140.dll','bin/goodscanner/MSVCP140.dll',
-                  'data/goodscanner-mappings.json','web/index.html','web/app.js','web/inventory.js']
+                  'data/goodscanner-mappings.json','data/import-mappings.json','web/index.html','web/actions.js','web/app.js','web/inventory.js']
         with TemporaryDirectory() as tmp:
             root=Path(tmp);files={}
             for name in required:

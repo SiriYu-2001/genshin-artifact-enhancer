@@ -57,7 +57,7 @@ def main():
     app=out/'ArtifactWorkbench'
     sys.path.insert(0,str(ROOT))
     from enhancer.gg_capture import RELEASE,stage_bundle
-    stage_bundle(args.ggcapture_dir.resolve(),app/'bin/ggcapture')
+    stage_bundle(args.ggcapture_dir.resolve(),app/'bin/ggcapture',public_data=ROOT/'tools/gg-scanner-data.json')
     # Child executable has a different application directory: carry its VC DLLs locally.
     for name in ('VCRUNTIME140.dll','VCRUNTIME140_1.dll','MSVCP140.dll','MSVCP140_1.dll'):
         if not (app/name).is_file():raise FileNotFoundError('Missing bundled runtime: '+name)

@@ -53,12 +53,14 @@ try:
     example=json.loads((app/'examples/12-builds.json').read_text(encoding='utf-8'))
     assert len(example['demands'])==12 and len({p['profile']['character'] for p in example['demands']})==11
     assert not catalog['configs'] and not catalog['presets']
+    assert {'安娜丝塔夏','达妮卡'} <= set(catalog['characters'])
+    assert catalog['sets']['EpochalAdvent']=='肇史之遗' and catalog['sets']['EmpyreanSojourn']=='遥天奉翠华引'
     assert len([p for p in catalog['profiles'] if p['id'].startswith('example-')])==12
     sample=api('/api/config',{'config':example})['config']
     assert all(entry['profile']['weights']==original['profile']['weights'] for entry,original in zip(sample['demands'],example['demands']))
     assert boot['updates']['enabled'] is False and boot['updates']['current']==version
     assert api('/api/updates',{'action':'startup'})['last_attempt']==0
-    for name in ('/app.js','/updates.js','/target-labels.js','/picker.js','/dust.js','/dust-strategy.js','/longterm.js','/style.css','/art/windrise.webp','/art/relics.webp','/art/portraits.webp'):
+    for name in ('/app.js','/actions.js','/updates.js','/target-labels.js','/picker.js','/dust.js','/dust-strategy.js','/longterm.js','/style.css','/art/windrise.webp','/art/relics.webp','/art/portraits.webp','/art/Anastasya.webp','/art/Danica.webp'):
         with opener.open(url+name,timeout=10) as reply:
             assert reply.status==200 and reply.read()==(app/'web'/name[1:]).read_bytes()
             if name.endswith('.webp'):assert reply.headers.get_content_type()=='image/webp'
@@ -67,6 +69,11 @@ try:
     for slot,main in [('flower','hp'),('plume','atk'),('sands','atk_'),('goblet','atk_'),('circlet','critDMG_')]:
         artifacts.append({'setKey':'HeartOfTheFurnace','slotKey':slot,'mainStatKey':main,'rarity':5,'level':20,'location':'','lock':True,'elixirCrafted':False,'totalRolls':9,
                           'substats':[{'key':k,'value':v} for k,v in [('critRate_',18.7),('enerRech_',5.2),('eleMas',19),('def',19)]]})
+    for key,owner in [('EpochalAdvent','Anastasya'),('EmpyreanSojourn','Danica')]:
+        items=[dict(a,setKey=key,location=owner) for a in artifacts]
+        sample73=api('/api/inventory/import',{'action':'preview','filename':'new-sets.json',
+                                           'content':json.dumps({'format':'GOOD','version':3,'artifacts':items})})
+        assert sample73['can_import'] and sample73['mature']==5
     preview=api('/api/inventory/import',{'action':'preview','filename':'synthetic-good.json','content':json.dumps({'format':'GOOD','version':3,'artifacts':artifacts})})
     assert preview['can_import'];imported=api('/api/inventory/import',{'action':'commit','preview':preview['preview']})
     gg_failure_checked=False
@@ -95,6 +102,34 @@ try:
         if state['job'] and state['job']['id']==job and state['job']['status']!='running':break
         time.sleep(.25)
     assert state['job']['id']==job and state['job']['status']=='completed',state['job']['status']
+    assert state['job']['result']['wear']['scenes'][0]['ids']==['smoke']
+    # Synthetic fixture only. Never confirm the proposal or submit any equipment job.
+    extra=dict(artifacts[0],level=16,totalRolls=8,substats=[dict(key=k,value=v) for k,v in
+               [('critRate_',10.5),('critDMG_',15.5),('atk_',5.8),('enerRech_',10.4)]])
+    fixture=api('/api/inventory/import',dict(action='preview',filename='candidate.json',
+                content=json.dumps(dict(format='GOOD',version=3,artifacts=artifacts+[extra]))))
+    assert fixture['can_import'],fixture.get('errors')
+    sample=api('/api/inventory/import',dict(action='commit',preview=fixture['preview']))
+    variant=json.loads(json.dumps(config))
+    variant['demands'][0]['profile'].update(threshold=0,artifact_crit_rate_min=0,artifact_crit_rate_cap=100,
+                                           weights={'critDMG_':1,'critRate_':1})
+    cfg=api('/api/config',dict(config=variant))
+    def review(**opts):
+        job=api('/api/jobs',dict(kind='enhance-preview',mode='start',config_id=cfg['id'],
+                                 snapshot_id=sample['snapshot_id'],**opts))['id']
+        for _ in range(120):
+            row=api('/api/state')['job']
+            if row['id']==job and row['status']!='running':break
+            time.sleep(.25)
+        assert row['id']==job and row['status']=='completed',row.get('result',{}).get('error','preview failed')
+        return job,row['result']['groups'][0]['items']
+    jid,items=review()
+    assert len(items)==1 and items[0]['index']==6 and items[0]['gain'][1]>=items[0]['gain'][0]>0
+    jid,items=review(removed=[6],previous=jid)
+    assert items==[]
+    _,items=review(removed=[],previous=jid)
+    assert len(items)==1 and items[0]['checkpoint']==20
+    assert not (app/'runtime/active-batch.json').exists() and not (app/'runtime/active-equip.json').exists()
     plans={
         'farm-forecast':{'resource':'none','days':2,'daily_resin':40,'samples':128},
         'dust-timing':{'dust':1,'frost':0,'crafts':0,'days':2,'daily_resin':40,'draws':32,'trials':3},
@@ -137,7 +172,7 @@ try:
            'gg_capture_bundle':manifest.get('gg_capture'),'gg_failure_preserved_inventory':gg_failure_checked,
            'manifest_requires_administrator':True,'ui_test_privilege':'standard-user read-only compatibility mode',
            'frozen_ui':True,'initial_inventory_empty':True,'config_saved_and_read':True,'good_import':True,'mona_import_preview':True,
-           'allocation_preview_worker':True,'longterm_plans':sorted(plans),'update_check_default_off':True,'sample_demands':12,'bundled_ocr_replay':True,'python_on_path':False,'agent_environment':False,
+           'allocation_preview_worker':True,'wear_selection_generated':True,'preview_expected_gain':True,'exclude_and_restore':True,'longterm_plans':sorted(plans),'update_check_default_off':True,'sample_demands':12,'bundled_ocr_replay':True,'game_73_catalog_and_import':True,'python_on_path':False,'agent_environment':False,
            'external_dependency_downloads':False,'python_external_network_blocked':True,'empty_user_cache':True,'stale_config_recovered':True,'stop_then_new_job':True,'game_input':False,'live_game_acceptance':False}
     (out/'isolated-smoke-check.json').write_text(json.dumps(proof,indent=2),encoding='utf-8')
     (folder/'check.json').write_text(json.dumps(proof,indent=2),encoding='utf-8')

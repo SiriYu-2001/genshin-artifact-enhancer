@@ -167,7 +167,7 @@ def main():
             state=json.loads(state_path.read_text(encoding='utf-8'))
             updates[f"{Path(batch['scan_directory']).name}:{state['index']}"]=state
     save(updates_path,updates)
-    if batch.get('current'):
+    if batch.get('current') and not batch.get('review'):
         nav=Navigation()
         text=nav.observe('enhance-1920')['text']
         if title_has_name(text['title'],names[batch['current']]):
@@ -176,6 +176,9 @@ def main():
         nav.yas().close()
     profile=Profile.load(batch['profile'])
     profile.data['allowed_equipped_characters']=['*'] if batch['ownership']=='borrow' else profile.data['character_aliases']
+    from .upgrade_review import approved, pause_for_review, reserved
+    if batch.get('review'):
+        profile.data['reserved_ids']=sorted(set(profile.data['reserved_ids'])|set(reserved(batch['scan_directory'], batch['review']['removed'])))
     decision_cache={'bootstrap_plan':batch.get('bootstrap_plan')}
     while True:
         if stop_requested(ROOT):
@@ -205,6 +208,10 @@ def main():
             write_results(batch,original,inventory,profile,names,decisions)
             return
         candidate=candidates[0]
+        if not approved(batch,'single',candidate):
+            pause_for_review(manifest,batch)
+            write_results(batch,original,inventory,profile,names,decisions)
+            return
         run_dir=directory/('item-'+candidate['id'].split(':')[-1])
         run_dir.mkdir(exist_ok=True)
         if str(run_dir) not in batch['runs']:batch['runs'].append(str(run_dir))

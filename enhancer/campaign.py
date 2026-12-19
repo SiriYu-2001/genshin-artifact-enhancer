@@ -193,10 +193,11 @@ def allocate(inventory, campaign, names,bootstrap_plans=None, *, equip_only=Fals
     return result
 
 
-def plan(inventory, campaign, names,cache=None,bootstrap_plans=None):
+def plan(inventory, campaign, names,cache=None,bootstrap_plans=None,*,progress=None):
     allocation=allocate(inventory,campaign,names,bootstrap_plans)
     selected=None
-    for row in allocation['demands']:
+    for i,row in enumerate(allocation['demands'],1):
+        if progress:progress(i,len(allocation['demands']),row['character'])
         bucket=cache.setdefault(row['id'],{}) if cache is not None else None
         if row['status']=='bootstrap':
             lookup={a.id:a for a in inventory}

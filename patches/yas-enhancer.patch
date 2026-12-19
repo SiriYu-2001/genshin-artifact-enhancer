@@ -627,3 +627,139 @@ index 30789c6..f0e06c1 100644
  }
  
  pub struct WinapiCapturer;
+diff --git a/yas-genshin/src/artifact/artifact.rs b/yas-genshin/src/artifact/artifact.rs
+--- a/yas-genshin/src/artifact/artifact.rs
++++ b/yas-genshin/src/artifact/artifact.rs
+@@ -105,4 +105,6 @@
+     ScarletProof,
+     HeartOfTheFurnace,
++    EpochalAdvent,
++    EmpyreanSojourn,
+ }
+
+@@ -474,4 +476,6 @@
+             // 炉火融炼之心
+             "熔铸者的继志" | "熔铸者的观测" | "熔铸者的揣度" | "熔铸者的计算" | "熔铸者的雅量" => Some(ArtifactSetName::HeartOfTheFurnace),
++            "恩典之华" | "承命之翎" | "含信之晷" | "坚贞之盏" | "公义之冕" => Some(ArtifactSetName::EpochalAdvent),
++            "尘露一捻" | "清溪拾羽" | "玉漏眠迟" | "韶景倾杯" | "晴云选冠" => Some(ArtifactSetName::EmpyreanSojourn),
+             _ => None,
+         }
+@@ -793,4 +797,14 @@
+             "熔铸者的计算" => Some(ArtifactSlot::Sand),
+             "熔铸者的雅量" => Some(ArtifactSlot::Goblet),
++            "恩典之华" => Some(ArtifactSlot::Flower),
++            "承命之翎" => Some(ArtifactSlot::Feather),
++            "含信之晷" => Some(ArtifactSlot::Sand),
++            "坚贞之盏" => Some(ArtifactSlot::Goblet),
++            "公义之冕" => Some(ArtifactSlot::Head),
++            "尘露一捻" => Some(ArtifactSlot::Flower),
++            "清溪拾羽" => Some(ArtifactSlot::Feather),
++            "玉漏眠迟" => Some(ArtifactSlot::Sand),
++            "韶景倾杯" => Some(ArtifactSlot::Goblet),
++            "晴云选冠" => Some(ArtifactSlot::Head),
+             _ => None,
+         }
+diff --git a/yas-genshin/src/character/character_names.rs b/yas-genshin/src/character/character_names.rs
+--- a/yas-genshin/src/character/character_names.rs
++++ b/yas-genshin/src/character/character_names.rs
+@@ -5,4 +5,23 @@
+ lazy_static! {
+     pub static ref CHARACTER_NAMES: HashSet<&'static str> = HashSet::from([
++        "阿罗夏",
++        "安娜丝塔夏",
++        "达妮卡",
++        "爱可菲",
++        "叶洛亚",
++        "莉奈娅",
++        "洛恩",
++        "奇偶·男性",
++        "奇偶·女性",
++        "米提亚",
++        "尼可",
++        "奥黛塔",
++        "布伦妮",
++        "桑多涅",
++        "瓦列里",
++        "法尔伽",
++        "薇斯纳",
++        "沃雅妮莎",
++        "兹白",
+         "迪卢克",
+         "可莉",
+diff --git a/yas-genshin/src/export/artifact/good.rs b/yas-genshin/src/export/artifact/good.rs
+--- a/yas-genshin/src/export/artifact/good.rs
++++ b/yas-genshin/src/export/artifact/good.rs
+@@ -176,4 +176,6 @@
+             ArtifactSetName::ScarletProof => "ScarletProof",
+             ArtifactSetName::HeartOfTheFurnace => "HeartOfTheFurnace",
++            ArtifactSetName::EpochalAdvent => "EpochalAdvent",
++            ArtifactSetName::EmpyreanSojourn => "EmpyreanSojourn",
+         }
+     }
+@@ -267,4 +269,46 @@
+         Some("克洛琳德") => "Clorinde",
+         Some("艾梅莉埃") => "Emilie",
++        Some("爱诺") => "Aino",
++        Some("阿罗夏") => "Alyosha",
++        Some("安娜丝塔夏") => "Anastasya",
++        Some("恰斯卡") => "Chasca",
++        Some("茜特菈莉") => "Citlali",
++        Some("哥伦比娅") => "Columbina",
++        Some("塔利雅") => "Dahlia",
++        Some("达妮卡") => "Danica",
++        Some("杜林") => "Durin",
++        Some("爱可菲") => "Escoffier",
++        Some("菲林斯") => "Flins",
++        Some("伊安珊") => "Iansan",
++        Some("伊法") => "Ifa",
++        Some("叶洛亚") => "Illuga",
++        Some("伊涅芙") => "Ineffa",
++        Some("雅珂达") => "Jahoda",
++        Some("卡齐娜") => "Kachina",
++        Some("基尼奇") => "Kinich",
++        Some("蓝砚") => "LanYan",
++        Some("菈乌玛") => "Lauma",
++        Some("莉奈娅") => "Linnea",
++        Some("洛恩") => "Lohen",
++        Some("奇偶·男性") => "Manekin",
++        Some("奇偶·女性") => "Manekina",
++        Some("玛薇卡") => "Mavuika",
++        Some("米提亚") => "Mitya",
++        Some("玛拉妮") => "Mualani",
++        Some("奈芙尔") => "Nefer",
++        Some("尼可") => "Nicole",
++        Some("奥黛塔") => "Odette",
++        Some("欧洛伦") => "Ororon",
++        Some("布伦妮") => "Prune",
++        Some("桑多涅") => "Sandrone",
++        Some("丝柯克") => "Skirk",
++        Some("瓦列里") => "Valeriy",
++        Some("瓦雷莎") => "Varesa",
++        Some("法尔伽") => "Varka",
++        Some("薇斯纳") => "Vesna",
++        Some("沃雅妮莎") => "Vodyanitsa",
++        Some("希诺宁") => "Xilonen",
++        Some("梦见月瑞希") => "YumemizukiMizuki",
++        Some("兹白") => "Zibai",
+         _ => "",
+     }
+diff --git a/yas-genshin/src/export/artifact/mona_uranai.rs b/yas-genshin/src/export/artifact/mona_uranai.rs
+--- a/yas-genshin/src/export/artifact/mona_uranai.rs
++++ b/yas-genshin/src/export/artifact/mona_uranai.rs
+@@ -79,4 +79,6 @@
+             ArtifactSetName::ScarletProof => "scarletProof",
+             ArtifactSetName::HeartOfTheFurnace => "heartOfTheFurnace",
++            ArtifactSetName::EpochalAdvent => "epochalAdvent",
++            ArtifactSetName::EmpyreanSojourn => "empyreanSojourn",
+             _ => same.as_str(),
+         };
+diff --git a/yas-genshin/src/export/artifact/mingyu_lab.rs b/yas-genshin/src/export/artifact/mingyu_lab.rs
+--- a/yas-genshin/src/export/artifact/mingyu_lab.rs
++++ b/yas-genshin/src/export/artifact/mingyu_lab.rs
+@@ -150,4 +150,6 @@
+             ArtifactSetName::ScarletProof => "scarlet_proof",
+             ArtifactSetName::HeartOfTheFurnace => "heart_of_the_furnace",
++            ArtifactSetName::EpochalAdvent => "epochal_advent",
++            ArtifactSetName::EmpyreanSojourn => "empyrean_sojourn",
+
+             // Not supported by Mingyulab

@@ -335,7 +335,12 @@ def ensure_backend(root=ROOT):
     digest=hashlib.sha256(executable.read_bytes()).hexdigest()
     state=read(directory/'server.json',{})
     if stop_requested(root):raise RuntimeError('存在中断标记，请从界面开始新任务后重试')
-    if state.get('state')=='running' and state.get('exe_hash')==digest:
+    mapping=root/'data/goodscanner-mappings.json'
+    if not mapping.is_file():raise RuntimeError('发行包缺少 GOODScanner 离线游戏映射')
+    mapping_bytes=mapping.read_bytes()
+    mapping_hash=hashlib.sha256(mapping_bytes).hexdigest()
+    if (state.get('state')=='running' and state.get('exe_hash')==digest
+            and state.get('mapping_hash')==mapping_hash):
         try:client=GoodClient(state,root)
         except (ValueError,KeyError):client=None
         if client is not None and client.ready():
@@ -352,9 +357,7 @@ def ensure_backend(root=ROOT):
         stop_owned_backend(root,expected_state=state)
     if stop_requested(root):raise RuntimeError('存在中断标记，请从界面开始新任务后重试')
     instance=uuid.uuid4().hex;work=directory/'instances'/instance;(work/'data').mkdir(parents=True)
-    mapping=root/'data/goodscanner-mappings.json'
-    if not mapping.is_file():raise RuntimeError('发行包缺少 GOODScanner 离线游戏映射')
-    (work/'data/mappings.json').write_bytes(mapping.read_bytes())
+    (work/'data/mappings.json').write_bytes(mapping_bytes)
     config={'lang':'zh','scan_characters':False,'scan_weapons':False,'scan_artifacts':True,'scan_achievements':False,
             'dump_images':False,'dump_job_data':False,'save_on_cancel':False,'only_keep_latest_export':False,
             'ocr_pool_v4_override':2,'ocr_pool_v5_override':2}
@@ -371,7 +374,7 @@ def ensure_backend(root=ROOT):
         process=subprocess.Popen([str(executable),str(port),str(work/'config.json'),str(shutdown)],cwd=work,env=env,
                                  stdout=log,stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     state={'state':'starting','pid':process.pid,'instance':instance,'endpoint':f'http://127.0.0.1:{port}',
-           'token':token,'directory':str(work),'exe_hash':digest,'exe_path':str(executable),'revision':REVISION}
+           'token':token,'directory':str(work),'exe_hash':digest,'mapping_hash':mapping_hash,'exe_path':str(executable),'revision':REVISION}
     try:
         save(directory/'server.json',state);client=GoodClient(state,root)
         deadline=time.monotonic()+40

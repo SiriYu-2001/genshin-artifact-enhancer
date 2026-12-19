@@ -68,7 +68,7 @@ def legacy_fresh_scan():
     raise RuntimeError('Scan timed out')
 
 
-def start(profile_path,ownership,scan=None):
+def start(profile_path,ownership,scan=None,*,review=None):
     from .execution_backend import require_supported
     require_supported(ROOT,'start')
     profile=Profile.load(profile_path)
@@ -79,6 +79,9 @@ def start(profile_path,ownership,scan=None):
         if old['status'] not in ('finished','finished-with-deferred','stopped','cancelled') or any((Path(p)/'pending.json').exists() for p in old['runs']):
             raise RuntimeError('Previous batch must finish before starting a new character')
     scan=Path(scan) if scan else fresh_scan()
+    if review:
+        from .upgrade_review import reserved
+        profile.data['reserved_ids']=sorted(set(profile.data['reserved_ids']) | set(reserved(scan,review['removed'])))
     report=create_report(scan,profile)
     if not report['baseline_usable'] and not report.get('bootstrap'):raise RuntimeError('库存不能组成符合约束的满级或待培养套装')
     directory=ROOT/'runtime'/time.strftime('batch-%Y%m%d-%H%M%S')
@@ -89,7 +92,7 @@ def start(profile_path,ownership,scan=None):
     if manifest.exists():manifest.replace(ROOT/'runtime'/time.strftime('previous-batch-%Y%m%d-%H%M%S.json'))
     save(manifest,{'directory':str(directory),'scan_directory':str(scan.resolve()),
                   'profile':str(directory/'profile.json'),'ownership':ownership,'runs':[],
-                  'status':'prepared','started':time.time(),'entrypoint':'start','bootstrap_plan':report.get('bootstrap')})
+                  'review':review,'status':'prepared','started':time.time(),'entrypoint':'start','bootstrap_plan':report.get('bootstrap')})
     print(json.dumps({'phase':'enhancing','baseline':report['best_available_build']['displayed_score'] if report['best_available_build'] else None,
                       'bootstrap':report.get('bootstrap'),'directory':str(directory)},ensure_ascii=False),flush=True)
     from .batch import main

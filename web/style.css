@@ -329,6 +329,8 @@ details>p { color:var(--muted); font-size:14px }
 .demand-top { display:flex; gap:11px; align-items:center; font-size:16px; margin-bottom:7px }
 .demand-top h3 { flex:1 }
 .portrait { width:43px; height:43px; flex:none; display:inline-grid; place-items:center; border-radius:50%; background-color:#eddcbe; background-image:url("/art/portraits.webp"); background-repeat:no-repeat; background-size:1200% 1000%; border:1px solid #bea575; box-shadow:0 0 0 2px #fffcf5,0 0 0 3px #ccb98e55 }
+.portrait.anastasya { background-image:url("/art/Anastasya.webp"); background-size:auto 480%; background-position:56% 7% }
+.portrait.danica { background-image:url("/art/Danica.webp"); background-size:auto 510%; background-position:46% 4% }
 .portrait.anonymous { background-image:none; color:#8e6c33; font-size:22px }
 .rank { font:600 15px/24px Georgia,serif; color:#866130; min-width:24px; text-align:center; border:1px solid #d8c298; border-radius:50% }
 .demand-card p { font-size:14px; font-weight:550 }
@@ -885,4 +887,36 @@ table small { color:var(--muted); font-size:12.5px; line-height:1.7 }
 }
 @media (prefers-reduced-motion:reduce) {
   *, *::before, *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important }
+}
+
+/* Review and dressing share the run workspace. */
+.candidate-review .panel + .panel { margin-top:14px }
+.review-actions, .wear-row { display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap }
+.review-actions { position:sticky; top:10px; z-index:3; padding:16px 22px; background:var(--paper); border-color:var(--brass) }
+.review-actions .button-row { flex-wrap:wrap }
+.candidate-group summary { flex-wrap:wrap }
+.candidate-group ul { list-style:none; padding:0; margin:12px 0 0 }
+.candidate-row { display:grid; grid-template-columns:minmax(210px,2fr) auto minmax(128px,1fr) minmax(152px,1fr) auto; align-items:center; gap:8px 18px; border-top:1px solid var(--line); padding:17px 0 }
+.candidate-info { min-width:0; overflow-wrap:anywhere }
+.candidate-info p { margin:4px 0 0 }
+.candidate-progress { display:grid; gap:6px; font-variant-numeric:tabular-nums }
+.candidate-reason { grid-column:1/-1; color:var(--green) }
+.candidate-row.omitted .candidate-info strong { text-decoration:line-through }
+.candidate-row.omitted .candidate-reason, .candidate-row.omitted .candidate-progress { color:var(--muted) }
+.candidate-row.omitted .btn { color:var(--green); background:var(--green-pale) }
+.wear-row { align-items:flex-end }
+.wear-row label { flex:1 1 18rem; min-width:0 }
+.wear-panel { margin-bottom:16px; overflow-wrap:anywhere }
+.wear-panel [data-wear-names] { margin-top:12px }
+@media(max-width:1150px) {
+  .candidate-row {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .candidate-info {grid-column:1/3}
+  .candidate-row .btn {grid-column:3;grid-row:1;justify-self:end}
+  .candidate-progress {overflow-wrap:anywhere}
+}
+@media(max-width:680px){
+  .review-actions { position:static }
+  .candidate-row { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .candidate-info { grid-column:1/-1 }
+  .candidate-row .btn { grid-row:auto; grid-column:2 }
 }

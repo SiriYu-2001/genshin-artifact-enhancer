@@ -2,19 +2,23 @@
 import json
 from pathlib import Path
 import sys
+import os
 import time
 
 from .navigation import ROOT
 from .batch import save
+from . import upgrade_review, result_equipment
 from .ui_config import materialize_snapshot,validate
 
 
-def _main():
-    request=json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
+def _main(request=None):
+    if request is None:request=json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
     output=Path(request['output']);kind=request['kind']
     job_started=time.time();data=None;result=None
     try:
-        if kind=='gg-import':
+        if kind==upgrade_review.KIND:
+            result=upgrade_review.calculate(ROOT/'runtime',request)
+        elif kind=='gg-import':
             from .gg_capture import collect
             result=collect(ROOT,output.parent,lambda x:print(json.dumps(x,ensure_ascii=False),flush=True))
         elif kind=='scan':
@@ -90,7 +94,12 @@ def _main():
         elif kind=='equip':
             from .equip import apply
             s=request['snapshot']
-            result=apply(ROOT/'runtime/loadouts/library.json',request['ids'],s['path'],s.get('updates'))
+            library=ROOT/'runtime/loadouts/library.json'
+            if 'result_signature' in request:
+                if request['result_signature']!=upgrade_review.inventory_stamp(s):
+                    raise ValueError('库存已改变，未执行穿戴。')
+                library=output.parent/'result-library.json'
+            result=apply(library,request['ids'],s['path'],s.get('updates'))
         else:
             config=Path(request['config']);data=validate(json.loads((config/'config.json').read_text(encoding='utf-8')))
             snapshot=request.get('snapshot')
@@ -102,31 +111,31 @@ def _main():
                 from .telemetry import record
                 record('plan','offline-campaign',started)
                 result['status']='offline-preview'
+                result_equipment.attach(output,result,result,snapshot,data)
                 from .campaign_report import write_report
                 write_report(result,output.with_suffix('.md'))
             elif kind=='start':
-                scan=None
-                if snapshot:
-                    scan=materialize_snapshot(snapshot['path'],snapshot.get('updates'),output.parent/('scan-'+output.parent.name))
-                else:
-                    from .workflow import fresh_scan
-                    scan=fresh_scan(request.get('scope','current'))
+                scan=materialize_snapshot(snapshot['path'],snapshot.get('updates'),output.parent/('scan-'+output.parent.name))
                 if data['mode']=='single':
                     from .workflow import start
-                    start(config/(data['demands'][0]['id']+'.json'),'borrow' if data['equipment']=='borrow' else 'no-borrow',scan)
+                    start(config/(data['demands'][0]['id']+'.json'),'borrow' if data['equipment']=='borrow' else 'no-borrow',scan,review=request['review'])
                 else:
                     from .campaign_runtime import start
-                    start(config/'campaign.json',scan)
+                    start(config/'campaign.json',scan,review=request['review'])
                 state=json.loads((ROOT/'runtime/active-batch.json').read_text(encoding='utf-8'))
                 result={'status':state['status'],'directory':state['directory'],
                         'report':json.loads((Path(state['directory'])/'summary.json').read_text(encoding='utf-8'))}
-                if data.get('auto_equip_after') and state['status'] in ('finished','finished-with-deferred'):
+                if data.get('auto_equip_after'):
                     save(Path(state['directory'])/'auto-equip-policy.json',{'enabled':True,'scene':data.get('equip_scene')})
+                if data.get('auto_equip_after') and state['status'] in ('finished','finished-with-deferred'):
                     print(json.dumps({'phase':'equipping_final_builds'}),flush=True)
                     from .finish_equip import apply_finished
                     result['equipment']=apply_finished(state,data.get('equip_scene'))
                     save(Path(state['directory'])/'auto-equip-policy.json',{'enabled':False,'status':'verified'})
             else:raise ValueError('Unknown UI operation')
+        if kind in ('start','resume'):
+            if state.get('review_needed'):result['review_needed']=True
+            result_equipment.attach_finished(output,result,state)
         save(output,result)
     except Exception as exc:
         if kind in ('start','resume'):
@@ -154,17 +163,23 @@ def _main():
 
 def main():
     request=json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
+    if os.environ.get('WORKBENCH_JOB_KIND',request['kind'])!=request['kind']:
+        raise ValueError('任务类型与提交时不符，未操作游戏。')
     if request['kind'] not in ('scan','start','resume','equip','retry-equip','backend-check','reconcile','reshape-guide'):
-        return _main()
+        return _main(request)
     from .game_lease import GameLease
     try:
         with GameLease():
             from .execution_backend import selected,require_supported
             require_supported(ROOT,request['kind'])
+            if request['kind'] in ('start','resume'):
+                previous=upgrade_review.check_worker(ROOT/'runtime',request)
             if selected(ROOT)=='goodscanner':
                 from .good_backend import prepare_game_job
                 prepare_game_job(ROOT)
-            return _main()
+            if request['kind']=='resume':
+                upgrade_review.resume(ROOT/'runtime',previous,request['review'])
+            return _main(request)
     except Exception as exc:
         output=Path(request['output'])
         if not output.exists():save(output,{'status':'failed','error':str(exc)})

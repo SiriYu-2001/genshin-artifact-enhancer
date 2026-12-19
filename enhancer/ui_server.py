@@ -19,12 +19,12 @@ from .batch import save
 from .ui_config import compile_config,MAINS
 from .model import MEANS,ROLLS
 from .sets import SET_LABELS
-from . import gg_capture
+from . import gg_capture, upgrade_review, result_equipment
 from .update_check import UpdateCheck
 
 ASSETS=Path(__file__).resolve().parents[1]/'web'
 PLANNING_JOBS=('farm-forecast','dust-timing','resource-plan')
-PASSIVE_JOBS=('preview','elixir','dust','reshape-watch',*PLANNING_JOBS)
+PASSIVE_JOBS=(upgrade_review.KIND,'preview','elixir','dust','reshape-watch',*PLANNING_JOBS)
 
 
 def read(path,default=None):
@@ -34,6 +34,8 @@ def read(path,default=None):
 
 def public_report(data):
     if not data:return None
+    if data.get('kind') == upgrade_review.KIND:
+        return data
     if data.get('kind')=='farm-forecast':
         return {k:data[k] for k in ('kind','status','error','character','set_label','demand_name','options','forecast') if k in data}
     if data.get('kind')=='reshape-guide':
@@ -55,9 +57,10 @@ def public_report(data):
     if 'report' in data:
         result=public_report(data['report']);result['status']=data.get('status',result.get('status'))
         if data.get('equipment'):result['equipment']=public_report(data['equipment']).get('equipment',[])
-        if data.get('error'):result['error']=data['error']
+        for k in ('wear','review_needed','error'):
+            if data.get(k):result[k]=data[k]
         return result
-    keys=('status','scores','items','confirmations','conflicts','shared_items','transfers','blocked_demands','error','scan_directory','snapshot_id','backend','revision','health','game_input')
+    keys=('status','wear','scores','items','confirmations','conflicts','shared_items','transfers','blocked_demands','error','scan_directory','snapshot_id','backend','revision','health','game_input')
     result={k:data[k] for k in keys if k in data}
     if 'loadouts' in data:
         result['equipment']=[{'id':r['id'],'character':r['character'],'verified_slots':len(r.get('verified',[])),
@@ -460,12 +463,15 @@ class Backend:
             require_supported(self.root,kind)
             if kind not in ('scan','start','resume','equip','retry-equip','backend-check','reconcile','reshape-guide',gg_capture.KIND,*PASSIVE_JOBS):raise ValueError('未知操作')
             request={'kind':kind}
+            data=None
+            selected_result=None
+            resuming_preview=kind==upgrade_review.KIND and payload.get('mode')=='resume'
             if kind in ('scan','start'):
                 request['scope']=payload.get('scope','current')
                 if request['scope'] not in ('all','current'):raise ValueError('扫描范围无效')
-            if kind in ('start','reshape-guide') or kind in PASSIVE_JOBS:
+            if kind in ('start','reshape-guide') or (kind in PASSIVE_JOBS and not resuming_preview):
                 config=self.config_path(payload.get('config_id'));data=self.store.config(payload['config_id'])
-                request['config']=str(config)
+                request.update(config=str(config),config_id=payload['config_id'])
                 if kind=='reshape-guide' or kind in PASSIVE_JOBS or not payload.get('fresh',True):
                     snapshot=self.snapshot(payload.get('snapshot_id'))
                     if data['equipment']=='protected' and snapshot['ownership_stale']:
@@ -520,12 +526,17 @@ class Backend:
                 if kind=='reshape-watch':
                     request['policy']=payload.get('policy','joint')
                     if request['policy'] not in ('joint','greedy_after_farming'):raise ValueError('观察建议策略无效')
+            if kind==upgrade_review.KIND:
+                upgrade_review.prepare(self,payload,request,data)
             if kind=='equip':
-                snapshot=self.snapshot(payload.get('snapshot_id'));request['snapshot']=snapshot
-                library=read(self.runtime/'loadouts/library.json',{'loadouts':{}})
                 ids=payload.get('ids')
-                if not isinstance(ids,list) or not ids or len(ids)!=len(set(ids)) or any(i not in library['loadouts'] for i in ids):raise ValueError('请选择已保存的配装')
-                request['ids']=ids
+                if 'result_job' in payload:
+                    snapshot,selected_result=result_equipment.prepare(self,payload)
+                else:
+                    snapshot=self.snapshot(payload.get('snapshot_id'))
+                    library=read(self.runtime/'loadouts/library.json',{'loadouts':{}})
+                    if not isinstance(ids,list) or not ids or len(ids)!=len(set(ids)) or any(i not in library['loadouts'] for i in ids):raise ValueError('请选择已保存的配装')
+                request.update(ids=ids,snapshot=snapshot)
             if kind=='retry-equip':
                 from .equipment_recovery import recovery_state
                 from .job_control import pending_operations
@@ -546,12 +557,16 @@ class Backend:
                     raise ValueError('还有未完成的强化任务，请先继续该任务')
             if kind in ('start','resume','equip','retry-equip','scan') and (self.runtime/'dust-hand-pending.json').exists():
                 raise ValueError('有一手实际重塑尚待核对，请回到启圣之尘页恢复原卡片')
+            if kind in ('start','resume'):
+                upgrade_review.authorize(self,payload,request,data)
             identifier=uuid.uuid4().hex;directory=self.directory/'jobs'/identifier;directory.mkdir(parents=True)
+            if selected_result is not None:
+                result_equipment.freeze(directory,request,selected_result)
             if 'config' in request:
                 compile_config(data,directory/'config')
                 request['config']=str(directory/'config')
             request['output']=str(directory/'result.json');save(directory/'request.json',request)
-            env=dict(__import__('os').environ,PYTHONIOENCODING='utf-8',PYTHONUNBUFFERED='1',ENHANCER_JOB_STOP_FILE=str(directory/'stop.signal'))
+            env=dict(__import__('os').environ,WORKBENCH_JOB_KIND=kind,PYTHONIOENCODING='utf-8',PYTHONUNBUFFERED='1',ENHANCER_JOB_STOP_FILE=str(directory/'stop.signal'))
             process=subprocess.Popen([sys.executable,'-u','-m','enhancer.ui_worker',str(directory/'request.json')],cwd=self.root,
                                      stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',env=env,
                                      creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
@@ -590,6 +605,10 @@ class Backend:
                         save(directory/'result.json',{'kind':gg_capture.KIND,'status':'failed','error':str(exc)})
             job['exit_code']=code;job['finished']=time.time()
             output=read(job['output'],{})
+            if code==0 and job['kind']==upgrade_review.KIND:
+                job['review_hash']=upgrade_review.digest(output)
+            if code==0 and job['kind'] in ('start','resume','preview') and output.get('wear'):
+                job['wear_hash']=output['wear']['signature']
             if code==0 and job['kind']=='reshape-guide' and output.get('guide'):
                 config_id=job['request']['config_id']
                 current=self.store.config(config_id)
@@ -702,7 +721,9 @@ class Backend:
         if not self.job or self.job['status'] not in ('completed','deferred'):raise ValueError('请先完成一次配装计算')
         request=self.job['request'];result=read(self.job['output'],{})
         allocation=Path(self.job['output'])
-        if 'demands' not in result:
+        if result.get('wear') and (allocation.parent/'wear.json').is_file():
+            allocation=allocation.parent/'wear.json'
+        elif 'demands' not in result:
             allocation=Path(result.get('directory',''))/'allocation-final.json'
         if not allocation.exists() or 'demands' not in read(allocation,{}):raise ValueError('该任务没有可保存的多需求配装；可先使用只计算')
         from .loadouts import save_allocation
@@ -776,10 +797,11 @@ def make_handler(backend):
                     self.send(200,backend.store.history(identifier) if len(parts)==4 and parts[3]=='history' else backend.store.config(identifier))
                 except ValueError as exc:self.send(400,{'error':str(exc)})
                 return
-            if path in ('/art/windrise.webp', '/art/relics.webp', '/art/portraits.webp'):
+            if path in ('/art/windrise.webp', '/art/relics.webp', '/art/portraits.webp',
+                        '/art/Anastasya.webp', '/art/Danica.webp'):
                 self.send(200,(ASSETS/path[1:]).read_bytes(),'image/webp')
                 return
-            name={'/':'index.html','/app.js':'app.js','/updates.js':'updates.js','/target-labels.js':'target-labels.js','/picker.js':'picker.js','/inventory.js':'inventory.js','/storage.js':'storage.js','/dust.js':'dust.js','/dust-strategy.js':'dust-strategy.js','/longterm.js':'longterm.js','/style.css':'style.css'}.get(path)
+            name={'/':'index.html','/app.js':'app.js','/actions.js':'actions.js','/updates.js':'updates.js','/target-labels.js':'target-labels.js','/picker.js':'picker.js','/inventory.js':'inventory.js','/storage.js':'storage.js','/dust.js':'dust.js','/dust-strategy.js':'dust-strategy.js','/longterm.js':'longterm.js','/style.css':'style.css'}.get(path)
             if not name:self.send(404,{'error':'Not found'});return
             mime={'html':'text/html; charset=utf-8','js':'text/javascript; charset=utf-8','css':'text/css; charset=utf-8'}[name.rsplit('.',1)[1]]
             self.send(200,(ASSETS/name).read_bytes(),mime)

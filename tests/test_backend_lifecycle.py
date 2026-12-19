@@ -23,6 +23,7 @@ class BackendLifecycleTests(unittest.TestCase):
         directory=root/'runtime/goodscanner/instances'/instance;directory.mkdir(parents=True)
         state={'state':'running','pid':123,'instance':instance,'endpoint':'http://127.0.0.1:19265',
             'token':'synthetic','directory':str(directory),'exe_path':str(exe),
+            'mapping_hash':hashlib.sha256(mapping.read_bytes()).hexdigest(),
             'exe_hash':hashlib.sha256(exe.read_bytes()).hexdigest(),'revision':good.REVISION}
         good.save(root/'runtime/goodscanner/server.json',state)
         return state
@@ -45,6 +46,21 @@ class BackendLifecycleTests(unittest.TestCase):
             shutdown=stack.enter_context(patch.object(good,'stop_owned_backend'))
             self.assertIs(good.ensure_backend(root),client)
             shutdown.assert_not_called();spawn.assert_not_called()
+
+    def test_mapping_change_restarts_even_when_executable_is_identical(self):
+        with TemporaryDirectory() as tmp,ExitStack() as stack:
+            root=Path(tmp);state=self.fixture(root)
+            updated=b'{"artifactSets":[]}'
+            (root/'data/goodscanner-mappings.json').write_bytes(updated)
+            client=Mock();client.ready.return_value=True
+            _,spawn=self.startup_mocks(stack,[client])
+            stop=stack.enter_context(patch.object(good,'stop_owned_backend'))
+            self.assertIs(good.ensure_backend(root),client)
+            stop.assert_called_once_with(root,expected_state=state)
+            spawn.assert_called_once()
+            new=good.read(root/'runtime/goodscanner/server.json')
+            self.assertEqual(new['mapping_hash'],hashlib.sha256(updated).hexdigest())
+            self.assertEqual((Path(new['directory'])/'data/mappings.json').read_bytes(),updated)
 
     def test_unhealthy_changed_or_partial_instance_stops_before_replacement(self):
         for prior,changed,health_check in [('running',False,True),('running',True,False),('starting',False,False),('failed',False,False)]:

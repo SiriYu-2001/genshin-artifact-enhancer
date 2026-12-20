@@ -42,10 +42,21 @@
         <button id="emergency-stop" class="btn danger" aria-describedby="hotkey-status"><span class="stop-icon" aria-hidden="true"></span>紧急中断</button>
         <span id="hotkey-status" role="status">正在检查全局快捷键…</span>
       </div>
+      <button type="button" id="exit-workbench" class="exit-tool" title="退出工坊并关闭后台" aria-label="退出工坊">
+        <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v9M7 5.9a8.5 8.5 0 1 0 10 0"/></svg></span><span>退出工坊</span>
+      </button>
     </nav>
     <b id="current-page-title" class="visually-hidden" aria-live="polite">库存导入</b>
   </div>
 </header>
+<dialog id="exit-dialog" class="panel" aria-labelledby="exit-title" aria-describedby="exit-message">
+  <h2 id="exit-title">退出圣遗物工坊？</h2>
+  <p id="exit-message" role="status"></p>
+  <div class="button-row">
+    <button type="button" class="btn" id="exit-cancel" autofocus>取消</button>
+    <button type="button" class="btn primary" id="exit-confirm">退出工坊</button>
+  </div>
+</dialog>
 <aside id="version-panel" class="panel" aria-labelledby="version-title" hidden>
   <div class="panel-heading"><h2 id="version-title">版本与更新</h2><button class="icon-btn" type="button" id="version-close" aria-label="关闭更新面板">×</button></div>
   <div class="version-compare"><div>当前版本<strong id="version-local">—</strong></div><div>最新正式版<strong id="version-remote">尚未检查</strong></div></div>

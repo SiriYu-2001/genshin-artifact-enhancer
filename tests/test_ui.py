@@ -128,6 +128,18 @@ class UIConfigTests(unittest.TestCase):
 
 
 class HTTPTests(unittest.TestCase):
+    def test_exit_is_local_authenticated_and_explicit(self):
+        headers={'X-Local-Token':self.backend.token}
+        for params,auth,code in [({'confirm':True},{},403),({'confirm':True},dict(headers,Origin='https://example.org'),403),
+                                  ({},headers,400),({'confirm':1},headers,400)]:
+            with self.assertRaises(HTTPError) as failed:self.request('/api/exit',params,auth)
+            self.assertEqual(failed.exception.code,code)
+            self.assertFalse(self.backend.closing)
+        self.assertTrue(self.request('/api/exit',{'confirm':True},headers)['exiting'])
+        self.assertTrue(self.request('/api/health')['closing'])
+        with self.assertRaises(HTTPError) as failed:self.request('/api/jobs',{'kind':'scan'},headers)
+        self.assertEqual(failed.exception.code,409)
+
     def test_update_preference_and_manual_check_require_local_token(self):
         with patch('enhancer.update_check.fetch_release',return_value='v2.0.0') as fetch:
             boot=self.request('/api/bootstrap')

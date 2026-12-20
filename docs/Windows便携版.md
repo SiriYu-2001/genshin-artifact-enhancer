@@ -1,8 +1,15 @@
 # Windows 便携版与源码构建
 
-普通用户只下载 Release 的 `ArtifactWorkbench-v1.2.0-windows-x64.zip`，完整解压到有写权限的目录，双击 `ArtifactWorkbench.exe` 并允许 Windows 管理员提示。网页会自动打开。不要只复制 EXE。
+普通用户只下载 Release 的 `ArtifactWorkbench-v1.2.1-windows-x64.zip`，完整解压到有写权限的目录，双击 `ArtifactWorkbench.exe` 并允许 Windows 管理员提示。网页会自动打开。不要只复制 EXE。
 
 Windows 包已包含修改版 GOODScanner、内嵌 OCR 模型、离线游戏映射、ONNX Runtime、Python 和所需运行库；兼容用 yas／霜华文件也随包提供。无需另行下载插件、Python、Node、模型或 Agent，也无需手动启动 GOODScanner GUI。扫描、强化和穿戴统一使用包内 GOODScanner，子进程继承主程序权限。支持 Windows x64、16:9 游戏客户区（含 3840×2160）、简体中文。
+
+## 怎样完全退出
+
+- 点网页右上角的电源按钮「退出工坊」，再确认退出。若关闭了网页，在 Windows 通知区域右击星形图标，选择「退出工坊」。单击托盘图标可重新打开网页。
+- 关闭标签页会保留本地服务。「紧急中断」只停止任务，方便继续计算和核对。彻底退出时会释放热键、端口和工坊管理的扫描进程。外部浏览器、原神、独立启动的 BGI 与其他目录的工坊不在回收范围内。
+- 有任务时建议先中断并核对未确认的结果，再退出。强制结束可能来不及保存最新草稿。在任务管理器中结束主进程后，Windows 会回收本次启动的工作进程。下次打开时若有待核对项，请核对后再继续。
+- 删除或迁移前请备份需要的 `runtime` 数据。不要在待删除的目录里开着终端。旧版本已遗留的独立进程需按程序路径单独关闭。
 
 ## 更新提示
 
@@ -45,7 +52,7 @@ Pop-Location
 ```powershell
 python -m pip install -r requirements.txt
 python -m pip install pyinstaller==6.22.3
-python tools/build_windows.py --version v1.2.0 --goodscanner-bin vendor/goodscanner/target/release/workbench_goodscanner.exe
+python tools/build_windows.py --version v1.2.1 --goodscanner-bin vendor/goodscanner/target/release/workbench_goodscanner.exe
 ```
 
 构建器还需要兼容 yas 产物、bin/cocogoat-control.exe 和 onnxruntime.dll；可用 --yas-bin-dir、--frostflake 指定来源。GG 精确导入依赖固定版本 GGScanner v2026.11.27。可从本次 Windows 包的 bin/ggcapture 取得经校验的程序、ONNX Runtime 和公开映射，或用 --ggcapture-dir 指定相同版本的目录。摘要见 enhancer/gg_capture.py。成品 Windows ZIP 已包含这些文件。构建器不复制 runtime，并拒绝覆盖已有输出目录。

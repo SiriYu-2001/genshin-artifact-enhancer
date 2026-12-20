@@ -39,7 +39,8 @@ def main():
     if getattr(sys,'frozen',False):
         from enhancer.package_info import verify_package
         verify_package(root)
-    import hashlib,json,socket,threading,time,urllib.request,webbrowser
+    import hashlib,json,socket,threading,time,urllib.request
+    from enhancer.desktop_tray import open_workbench
     from enhancer.ui_server import serve
     identity=hashlib.sha256(str(root).encode()).hexdigest()[:16]
     opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -50,7 +51,7 @@ def main():
     for port in range(8766,8787):
         url=f'http://127.0.0.1:{port}'
         if ours(url):
-            if '--no-browser' not in args:webbrowser.open(url)
+            if '--no-browser' not in args:open_workbench(url)
             return
         probe=socket.socket()
         try:probe.bind(('127.0.0.1',port))
@@ -61,7 +62,7 @@ def main():
     if '--no-browser' not in args:
         def show():
             for _ in range(60):
-                if ours(url):webbrowser.open(url);return
+                if ours(url):open_workbench(url);return
                 time.sleep(.25)
         threading.Thread(target=show,daemon=True).start()
     serve(port)

@@ -61,6 +61,8 @@ globalThis.fetch=async(url,options={})=>{
   if(url.startsWith('/api/config/'))return Response.json(savedConfig);
   if(url==='/api/jobs')return Response.json({id:body.kind==='gg-import'?'gg-job':'test-job'}); // Never start a real game job in DOM tests.
   if(url==='/api/stop')return Response.json({stopped:true});
+  if(url==='/api/exit')return Response.json({exiting:true});
+  if(url==='/api/health')throw Error('service stopped');
   throw Error('Unexpected request '+url);
 };
 const app=await import(pathToFileURL(path.join(root,'web/app.js')));
@@ -515,7 +517,17 @@ await new Promise(r=>setTimeout(r,1750));assert.equal($('snapshot').value,'gg-sn
 assert.equal($('fresh-scan').checked,false);assert.ok($('inventory-gg-status').textContent.includes('9 件带完整档位'));
 $('inventory-snapshot').value=chosenBeforeGG;$('inventory-snapshot').dispatchEvent(new window.Event('change'));
 await new Promise(r=>setTimeout(r,1750));assert.equal($('snapshot').value,chosenBeforeGG);
-await window.ArtifactWorkbench.flushDraft();window.ArtifactWorkbench.dispose();dom.window.close();
+const exitPanel=$('exit-dialog');
+exitPanel.showModal=()=>exitPanel.open=true;
+exitPanel.close=()=>exitPanel.open=false;
+$('exit-workbench').click();assert.ok(exitPanel.open);
+$('exit-cancel').click();assert.ok(!exitPanel.open);
+assert.ok(!requests.some(r=>r.url==='/api/exit'));
+$('exit-workbench').click();$('exit-confirm').click();
+await new Promise(r=>setTimeout(r,400));
+assert.deepEqual(requests.filter(r=>r.url==='/api/exit').map(r=>r.body),[{confirm:true}]);
+assert.ok($('exit-title').textContent.includes('已断开'));
+window.ArtifactWorkbench.dispose();dom.window.close();
 // Check the non-blocking notification in a new document with the user's opt-in.
 const {installUpdateCheck}=await import(pathToFileURL(path.join(root,'web/updates.js')));
 const versionDOM=new JSDOM(html,{url:base});

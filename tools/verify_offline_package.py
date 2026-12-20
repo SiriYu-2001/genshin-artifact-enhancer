@@ -46,7 +46,7 @@ try:
             server=json.loads((app/'runtime/ui/server.json').read_text(encoding='utf-8'));url=server['url'];health=api('/api/health');break
         except (OSError,ValueError):time.sleep(.25)
     else:raise RuntimeError('Preview UI did not become ready')
-    assert health['frozen']
+    assert health['frozen'] and health['worker_group'] and not health['closing']
     boot=api('/api/bootstrap');token=boot['token'];catalog=boot['catalog'];assert catalog['snapshots']==[]
     with opener.open(url,timeout=10) as reply:html=reply.read().decode('utf-8')
     assert health['version']==version and all(x in html for x in ('page-configure','page-elixir','page-dust','page-inventory','page-planning'))
@@ -168,7 +168,11 @@ try:
         if state['job']['id']==retry and state['job']['status']!='running':break
         time.sleep(.25)
     assert state['job']['status']=='completed'
-    proof={'status':'passed','version':version,'archive_sha256':hashlib.sha256(archive.read_bytes()).hexdigest(),
+    assert 'id="exit-workbench"' in html
+    assert api('/api/exit',dict(confirm=True))['exiting']
+    assert process.wait(timeout=15)==0
+    assert not (app/'runtime/ui/server.json').exists()
+    proof={'status':'passed','normal_exit':True,'version':version,'archive_sha256':hashlib.sha256(archive.read_bytes()).hexdigest(),
            'gg_capture_bundle':manifest.get('gg_capture'),'gg_failure_preserved_inventory':gg_failure_checked,
            'manifest_requires_administrator':True,'ui_test_privilege':'standard-user read-only compatibility mode',
            'frozen_ui':True,'initial_inventory_empty':True,'config_saved_and_read':True,'good_import':True,'mona_import_preview':True,

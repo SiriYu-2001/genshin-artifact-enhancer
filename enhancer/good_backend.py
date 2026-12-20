@@ -328,6 +328,9 @@ class GoodClient:
 
 
 def ensure_backend(root=ROOT):
+    if os.name!='nt' or not ctypes.windll.shell32.IsUserAnAdmin():
+        raise RuntimeError('请以管理员权限启动工坊，GOODScanner 不会另行重复申请权限')
+    owner=os.environ.get('WORKBENCH_OWNER')
     root=Path(root);runtime=root/'runtime';runtime.mkdir(exist_ok=True)
     directory=runtime/'goodscanner';directory.mkdir(exist_ok=True)
     executable=root/'bin/goodscanner/workbench_goodscanner.exe'
@@ -340,13 +343,12 @@ def ensure_backend(root=ROOT):
     mapping_bytes=mapping.read_bytes()
     mapping_hash=hashlib.sha256(mapping_bytes).hexdigest()
     if (state.get('state')=='running' and state.get('exe_hash')==digest
-            and state.get('mapping_hash')==mapping_hash):
+            and state.get('mapping_hash')==mapping_hash and state.get('owner')==owner):
         try:client=GoodClient(state,root)
         except (ValueError,KeyError):client=None
         if client is not None and client.ready():
             if stop_requested(root):raise RuntimeError('后台检查期间已请求中断，未开始新操作')
             return client
-    if os.name!='nt' or not ctypes.windll.shell32.IsUserAnAdmin():raise RuntimeError('请以管理员权限启动工坊，GOODScanner 不会另行重复申请权限')
     # A failed health check does not prove the old process is dead. Preserve its
     # identity until bounded shutdown succeeds, including starting/failed states.
     if state:
@@ -373,7 +375,7 @@ def ensure_backend(root=ROOT):
     with (work/'server.log').open('wb') as log:
         process=subprocess.Popen([str(executable),str(port),str(work/'config.json'),str(shutdown)],cwd=work,env=env,
                                  stdout=log,stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-    state={'state':'starting','pid':process.pid,'instance':instance,'endpoint':f'http://127.0.0.1:{port}',
+    state={'state':'starting','pid':process.pid,'owner':owner,'instance':instance,'endpoint':f'http://127.0.0.1:{port}',
            'token':token,'directory':str(work),'exe_hash':digest,'mapping_hash':mapping_hash,'exe_path':str(executable),'revision':REVISION}
     try:
         save(directory/'server.json',state);client=GoodClient(state,root)

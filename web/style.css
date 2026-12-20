@@ -94,6 +94,24 @@ main { flex:1; padding:0 0 34px }
 #hotkey-status { position:absolute; top:calc(100% + 9px); right:0; z-index:1; color:#fff; background:#2a3548; box-shadow:0 6px 16px #13294130; padding:10px 14px; border:1px solid #d7bf89; font-size:13px; width:max-content; max-width:min(390px,90vw); opacity:0; border-radius:9px; transition:opacity .15s; pointer-events:none }
 .halt:hover #hotkey-status,.halt:focus-within #hotkey-status { opacity:1 }
 .masthead :focus-visible { outline-color:#ffe1a2 }
+.exit-tool { display:inline-flex; gap:6px; padding:7px 8px; align-items:center; color:#e1e6eb; font-size:13px; white-space:nowrap; border-radius:18px }
+.exit-tool:hover { color:#ffe3a4; background:#ffffff14 }
+.exit-tool .nav-icon,.exit-tool svg { width:18px; height:18px }
+#exit-dialog { color:var(--ink); width:min(420px,92vw); margin:auto; padding:26px; box-shadow:var(--shadow) }
+#exit-dialog:not([open]) { display:none }
+#exit-dialog::backdrop { background:rgb(15 23 35 / .52) }
+#exit-dialog .button-row { justify-content:flex-end; margin-top:22px }
+#exit-message { line-height:1.8 }
+@media (min-width:1131px) and (max-width:1330px), (max-width:600px) {
+  .exit-tool { padding:6px }
+  .exit-tool span:last-child { display:none }
+}
+@media(max-width:410px) {
+  .masthead .brand-mark { display:none }
+  .masthead .tools-nav .tool { width:24px; padding:2px }
+  .masthead .tools-nav .halt { margin-left:1px }
+  .masthead .exit-tool { padding-inline:3px }
+}
 footer { margin-top:auto; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:18px 0 25px; border-top:1px solid #d7cdb9; font-size:12px; color:var(--muted) }
 .connection { display:flex; white-space:nowrap; align-items:center; gap:9px }
 #connection-dot,.status-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#a2a3a6 }

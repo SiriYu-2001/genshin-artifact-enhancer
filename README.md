@@ -4,7 +4,7 @@
 
 ## 下载和启动
 
-从 [GitHub Releases](https://github.com/SiriYu-2001/genshin-artifact-enhancer/releases/latest) 选择 `ArtifactWorkbench-v1.2.0-windows-x64.zip`，完整解压至可写目录，双击 `ArtifactWorkbench.exe` 并允许管理员权限。浏览器将打开本机页面。安装包内含 Python 运行环境、GOODScanner、GGScanner、OCR 模型和公开映射。无需单独下载依赖。
+从 [GitHub Releases](https://github.com/SiriYu-2001/genshin-artifact-enhancer/releases/latest) 选择 `ArtifactWorkbench-v1.2.1-windows-x64.zip`，完整解压至可写目录，双击 `ArtifactWorkbench.exe` 并允许管理员权限。浏览器将打开本机页面。安装包内含 Python 运行环境、GOODScanner、GGScanner、OCR 模型和公开映射。无需单独下载依赖。
 
 首次使用建议先导入库存，选好角色和规则后点「只计算配装」。请参阅[发行说明](RELEASE_NOTES.md)及[便携版使用与构建](docs/Windows便携版.md)。
 
@@ -39,6 +39,13 @@
 - 「长期规划」比较继续刷取、现在或期末用尘，以及不同霜尘预算下的多手策略。只在点击「开始模拟」后运行。当前资源规划仅支持四件套。
 
 具体假设见[资源使用指南](docs/资源规划使用指南.md)及[单版本联合规划](docs/单版本霜尘联合规划.md)。
+
+## 怎样完全退出
+
+- 点网页右上角的电源按钮「退出工坊」，再确认退出。若关闭了网页，在 Windows 通知区域右击星形图标，选择「退出工坊」。单击托盘图标可重新打开网页。
+- 关闭标签页会保留本地服务。「紧急中断」只停止任务，方便继续计算和核对。彻底退出时会释放热键、端口和工坊管理的扫描进程。外部浏览器、原神、独立启动的 BGI 与其他目录的工坊不在回收范围内。
+- 有任务时建议先中断并核对未确认的结果，再退出。强制结束可能来不及保存最新草稿。在任务管理器中结束主进程后，Windows 会回收本次启动的工作进程。下次打开时若有待核对项，请核对后再继续。
+- 删除或迁移前请备份需要的 `runtime` 数据。不要在待删除的目录里开着终端。旧版本已遗留的独立进程需按程序路径单独关闭。
 
 ## 离线和升级
 

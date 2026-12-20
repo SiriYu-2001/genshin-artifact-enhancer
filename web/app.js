@@ -124,8 +124,8 @@ function context(){return {config:draft,active_index:active,config_id:configId,u
 async function flushDraft(){
   if(!token||!draftClient)return;
   const sequence=draftSequence=Math.max(Date.now(),draftSequence+1);
-  try{const r=await api('/api/draft',{client:draftClient,sequence,payload:context()});if(!r.ignored)$('save-state').textContent=`已自动保存到本地数据库 · v${r.revision}`;}
-  catch(e){$('save-state').textContent='浏览器草稿已保存；数据库同步失败';}
+  try{const r=await api('/api/draft',{client:draftClient,sequence,payload:context()});if(!r.ignored)$('save-state').textContent=`已自动保存到本地数据库 · v${r.revision}`;return !r.ignored;}
+  catch(e){$('save-state').textContent='浏览器草稿已保存；数据库同步失败';return false;}
 }
 function persist(){contextTime=Date.now();try{localStorage.setItem(cacheKey('draft'),JSON.stringify(draft));localStorage.setItem(cacheKey('context'),JSON.stringify({...context(),updated:contextTime}));}catch{}$('save-state').textContent='草稿已保存，正在同步数据库…';clearTimeout(autosaveTimer);autosaveTimer=setTimeout(flushDraft,650);}
 function changed(){persist();renderDemands();}
@@ -270,8 +270,59 @@ function renderResults(result,job){
   if(result.wear&&!result.error&&['completed','deferred'].includes(job?.status))wearControls(host,result.wear,job.id,submitAction);
 }
 function detailFromLogs(logs){for(let i=logs.length-1;i>=0;i--){try{const x=JSON.parse(logs[i]);if(x.message)return x.message;if(x.phase==='good_enhancement'&&x.stage==='open'&&x.target_set)return `正在定位${x.off_piece?'散件候选':'目标圣遗物'}：${x.target_set} · ${x.target_name||''}。${x.off_piece?'这件可来自其他套装，最终配装仍须满足目标套装约束。':''}`;if(x.phase==='good_enhancement')return ({open:'正在定位并核实圣遗物…',step:'正在阶段放入并核验素材…',reconcile:'正在核对上次强化结果…',leave:'正在保存结果并返回背包…'}[x.stage]||'正在核实游戏画面…');if(x.phase==='dust')return `启圣之尘：已分析 ${x.done}/${x.total} 件，不操作游戏。`;if(x.phase==='elixir')return `祝圣之霜：已枚举 ${x.done}/${x.total} 种选择，不操作游戏。`;if(x.phase==='elixir_pairs')return '正在比较两次定制的固定候选方案，不操作游戏。';if(x.level!==undefined&&x.probability_before!==undefined)return x.probability_before==null?`正在建立起始套装：当前 +${x.level}。`:`当前 +${x.level}，上一步提升概率 ${(x.probability_before*100).toFixed(2)}%。`;if(x.eligible!==undefined)return `库存重算：${x.eligible} 件候选达到概率阈值。`;if(x.phase==='equipping_final_builds')return '强化已结束，正在按优先级穿戴最终配装。';if(x.stopped)return '单件决策已结束，正在更新库存并重算下一件。';if(x.phase==='planning')return `正在为 ${x.demands} 个需求计算配装与强化概率，本阶段不操作游戏。`;if(x.phase==='bgi_equipment')return `BGI · ${x.character||''} · ${x.stage==='equipment'?'穿戴核验':'定位目标'} ${x.completed??x.checked??0}/${x.total||'…'}`;if(x.phase==='scanning'&&x.backend==='BGI')return `BGI 已检查 ${x.visited??x.completed??0} 件，读到 ${x.accepted??0} 件五星；按可见列表末尾结束。`;if(x.phase==='scanning')return x.scope==='current'?`正在扫描当前筛选：已检查 ${x.completed??0} 件，总数将在到达列表末尾后确定。`:x.backend==='GOODScanner'?`GOODScanner 正在扫描全库：${x.completed??0} / ${x.total||'读取中'}。`:'正在扫描库存…';if(x.phase==='good_equipment')return `GOODScanner · ${x.stage==='preflight'?'核验五件是否存在':x.stage==='verify'?'复核属性和归属':'执行穿戴'} · ${x.completed??0}/${x.total||5}`;if(x.phase==='enhancing'&&x.demand)return `正在培养 ${x.character||""} · ${x.candidate?.name||"圣遗物"}${x.candidate?.bootstrap?" · 建立起始套装":x.threshold!=null?` · 强化阈值 ${+(x.threshold*100).toFixed(6)}%`:""}。`;if(x.scan_finished)return '扫描完成，正在计算最优配装。';if(x.preflight)return `换装预检：${x.preflight}`;if(x.slot&&x.status)return `部位 ${SLOT[x.slot]}：${x.status==='equipped'?'穿戴已核验':'原本正确，跳过'}`;}catch{}}return '本地脚本正在处理，请保持游戏界面可用。';}
+let exiting=false;
+function installExit(){
+  const dialog=$('exit-dialog'),cancel=$('exit-cancel'),confirm=$('exit-confirm');
+  const message=$('exit-message'),title=$('exit-title');
+  $('exit-workbench').onclick=()=>{
+    if(exiting)return;
+    title.textContent=busy?'停止任务并退出工坊？':'退出圣遗物工坊？';
+    message.textContent=(busy?'当前任务会中断，已保存的进度和待核对记录会保留。':'')+
+      '将关闭本地服务和本次工坊的扫描后台。只关闭浏览器标签页会让工坊继续运行。';
+    dialog.showModal();
+  };
+  cancel.onclick=()=>dialog.close();
+  dialog.oncancel=e=>{if(exiting)e.preventDefault();};
+  confirm.onclick=async()=>{
+    if(exiting)return;
+    exiting=true;
+    cancel.disabled=confirm.disabled=true;
+    clearTimeout(autosaveTimer);
+    try{
+      const saved=await flushDraft();
+      if(saved===false&&!window.confirm('草稿未能同步到本地数据库。仍要退出吗？')){
+        exiting=false;cancel.disabled=confirm.disabled=false;return;
+      }
+      const response=await api('/api/exit',{confirm:true});
+      if(!response.exiting)throw Error('未能提交退出请求。');
+    }catch(e){
+      exiting=false;cancel.disabled=confirm.disabled=false;
+      message.textContent='未能确认退出，请查看系统托盘。'+e.message;
+      return;
+    }
+    nextScan=null;
+    clearInterval(window.__pollTimer);
+    cancel.hidden=confirm.hidden=true;
+    title.textContent='正在退出工坊';
+    message.textContent='正在释放扫描后台、快捷键和本地服务…';
+    for(let i=0;i<60;i++){
+      await new Promise(resolve=>setTimeout(resolve,250));
+      try{
+        if((await api('/api/health')).closing)continue;
+      }catch{}
+      title.textContent='本地服务已断开';
+      message.textContent='可以关闭此标签页。再次使用时请打开 ArtifactWorkbench.exe。';
+      $('connection').textContent='已断开';
+      $('connection-dot').className='';
+      return;
+    }
+    title.textContent='退出尚未确认';
+    message.textContent='请检查系统托盘或任务管理器。';
+  };
+}
 async function refreshState(){
-  try{const state=await api('/api/state');busy=state.busy;await inventoryPanel?.state(state);dustUI?.state(state);if(state.hotkey?.last_stop_requested>lastEmergencyAt){lastEmergencyAt=state.hotkey.last_stop_requested;notify('已紧急中断当前任务；未确认记录已保留');}$('hotkey-status').textContent=[state.hotkey?.win_registered?'Win键：有任务时中断，保留系统功能':'',state.hotkey?.registered?state.hotkey.shortcut+'：全局紧急中断':'',state.hotkey?.error||''].filter(Boolean).join(' · ')||'全局快捷键未启用；可使用紧急中断按钮';
+  if(exiting)return;
+  try{const state=await api('/api/state');if(exiting)return;busy=state.busy;await inventoryPanel?.state(state);dustUI?.state(state);if(state.hotkey?.last_stop_requested>lastEmergencyAt){lastEmergencyAt=state.hotkey.last_stop_requested;notify('已紧急中断当前任务；未确认记录已保留');}$('hotkey-status').textContent=[state.hotkey?.win_registered?'Win键：有任务时中断，保留系统功能':'',state.hotkey?.registered?state.hotkey.shortcut+'：全局紧急中断':'',state.hotkey?.error||''].filter(Boolean).join(' · ')||'全局快捷键未启用；可使用紧急中断按钮';
     if(state.timings?.length)$('timings').innerHTML=`<table><thead><tr><th>读取类型</th><th>次数</th><th>平均</th><th>P90</th></tr></thead><tbody>${state.timings.map(t=>`<tr><td>${esc(t.name)}</td><td>${t.count}</td><td>${t.average_ms} ms</td><td>${t.p90_ms} ms</td></tr>`).join('')}</tbody></table>`;
     document.body.classList.toggle('task-running',Boolean(busy));
     $('run-hotkeys').textContent=$('hotkey-status').textContent;
@@ -323,7 +374,7 @@ async function saveCurrent(){if(!validateForm($('profile-form')))throw Error('�
 let nextScan=null, submitting=false, submittedDraft='';
 const actionContext=()=>JSON.stringify([configId,$('snapshot').value,serializeDraft(draft,active)]);
 async function submitAction(data,afterScan=null){
-  if(submitting)return;
+  if(submitting||exiting)return;
   submitting=true;
   try{
     if((data.kind==='start'||data.result_job||data.previous)&&submittedDraft&&submittedDraft!==actionContext()){
@@ -354,6 +405,7 @@ async function launch(kind,scope="current"){
   await submitAction(data);
 }
 function events(){
+  installExit();
   installPickers({
     characters:()=>[...new Set([...(catalog.characters||[]),...catalog.profiles.map(p=>p.data.character),
       ...(catalog.presets||[]).map(p=>p.data.character),...draft.demands.filter((_,i)=>i!==active).map(d=>d.profile.character)])]
@@ -449,7 +501,7 @@ export async function boot(){
   inventoryPanel.render();await refreshState();await flushDraft();showPage(window.location.hash?window.location.hash.slice(1):'inventory');
   window.ArtifactWorkbench={getDraft:()=>copy(draft),serialize:()=>serializeDraft(draft,active),showPage,flushDraft,importInventory:file=>inventoryPanel.previewFile(file),
     dispose:()=>{clearTimeout(autosaveTimer);clearTimeout(toastTimer);clearInterval(window.__pollTimer);}};
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(autosaveTimer);flushDraft();}});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&!exiting){clearTimeout(autosaveTimer);flushDraft();}});
   window.__pollTimer=setInterval(refreshState,1600);
   installUpdateCheck({api,initial:data.updates||{current:data.build?.version||'开发版'}});
 }

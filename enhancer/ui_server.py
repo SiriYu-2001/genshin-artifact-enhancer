@@ -2,6 +2,8 @@
 from collections import deque
 from datetime import datetime
 import hashlib
+import os
+import traceback
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -91,6 +93,11 @@ class Backend:
         self.snapshots={};self.jobs={};self._catalog_cache=None;self._catalog_time=0
         self.stop_available=False
         self.stopping=False;self.stop_error=None
+        self.closing=False
+        self.workers=None
+        self.monitor_thread=None
+        self.shutdown_callback=None
+        self.tray=None
         from .job_control import recover_orphaned_jobs
         recover_orphaned_jobs(self.runtime)
         self.cleanup_previews={}
@@ -457,6 +464,7 @@ class Backend:
 
     def submit(self,payload):
         with self.lock:
+            if self.closing:raise ValueError('工坊正在退出，不能提交新任务。')
             if self.busy():raise ValueError('正在结束上一个任务，请等待停止完成' if self.stopping else '已有任务运行中，请先等待完成或停止')
             kind=payload.get('kind')
             from .execution_backend import require_supported
@@ -567,15 +575,20 @@ class Backend:
                 request['config']=str(directory/'config')
             request['output']=str(directory/'result.json');save(directory/'request.json',request)
             env=dict(__import__('os').environ,WORKBENCH_JOB_KIND=kind,PYTHONIOENCODING='utf-8',PYTHONUNBUFFERED='1',ENHANCER_JOB_STOP_FILE=str(directory/'stop.signal'))
-            process=subprocess.Popen([sys.executable,'-u','-m','enhancer.ui_worker',str(directory/'request.json')],cwd=self.root,
-                                     stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',env=env,
-                                     creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            cmd=[sys.executable,'-u','-m','enhancer.ui_worker',str(directory/'request.json')]
+            if self.workers is not None:
+                process=self.workers.spawn(cmd,cwd=self.root,env=env)
+            else:
+                process=subprocess.Popen(cmd,cwd=self.root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                                         text=True,encoding='utf-8',errors='replace',env=env,
+                                         creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
             job={'id':identifier,'kind':kind,'status':'running','started':time.time(),'logs':deque(maxlen=200),
                  'output':request['output'],'request':request,'stop_requested':False,'worker_pid':process.pid}
             save(directory/'job.json',{k:v for k,v in job.items() if k!='logs'})
             self.process=process;self.job=job;self.jobs[identifier]=job
             if kind in ('scan','start','resume','equip','retry-equip','reconcile'):self.stop_available=True
-            threading.Thread(target=self.monitor,args=(process,job,directory),daemon=True).start()
+            self.monitor_thread=threading.Thread(target=self.monitor,args=(process,job,directory),daemon=True)
+            self.monitor_thread.start()
             return {'id':identifier} | ({'session_id':request['session_id']} if kind=='reshape-watch' else {})
 
     def monitor(self,process,job,directory):
@@ -620,7 +633,7 @@ class Backend:
             if code==0 and output.get('status')=='finished-with-deferred':job['status']='deferred'
             # An old completion callback must never cancel a newer campaign.
             if self.job is job:
-                if job['stop_requested'] and job['kind'] in ('start','resume','equip'):
+                if not self.closing and job['stop_requested'] and job['kind'] in ('start','resume','equip'):
                     from .job_control import cancel_batch
                     cancel_batch(self.runtime)
                 if job['kind'] in ('scan','start','resume','equip','retry-equip','reconcile'):
@@ -637,8 +650,52 @@ class Backend:
             save(directory/'screenshot-cleanup.json',{'error':str(exc)})
         self._catalog_cache=None
 
+    def request_exit(self):
+        """Refuse new work and leave all unfinished operation journals intact."""
+        with self.lock:
+            if self.closing:return
+            self.closing=True
+            job=self.job
+            if job and job.get('status')=='running':
+                job['stop_requested']=True
+                try:
+                    (self.directory/'jobs'/job['id']/'stop.signal').touch()
+                    if job['kind'] not in PASSIVE_JOBS and job['kind']!=gg_capture.KIND:
+                        (self.runtime/'stop.signal').touch()
+                except OSError:
+                    traceback.print_exc()
+        if self.shutdown_callback:
+            threading.Thread(target=self.shutdown_callback,name='workbench-exit',daemon=True).start()
+
+    def drain(self):
+        """Try cooperative shutdown, then close only this installation's job."""
+        job=self.job or {}
+        try:
+            if job.get('status')=='running' and job.get('stop_requested') and job.get('kind') in ('scan','equip','backend-check'):
+                from .execution_backend import selected
+                if selected(self.root)=='bgi':
+                    from .bgi_backend import BgiClient
+                    BgiClient(workbench_root=self.root).stop()
+            if self.process and self.process.poll() is None:
+                try:self.process.wait(timeout=2)
+                except subprocess.TimeoutExpired:pass
+            until=time.monotonic()+3
+            while self.stopping and time.monotonic()<until:
+                time.sleep(.05)
+            from .good_backend import stop_owned_backend
+            state=read(self.runtime/'goodscanner/server.json',{})
+            if (state and self.workers and state.get('owner')==self.workers.identity
+                    and state.get('state') in ('running','starting') and not self.stopping):
+                stop_owned_backend(self.root,expected_state=state)
+        except Exception:
+            traceback.print_exc()
+        finally:
+            if self.workers:self.workers.close()
+            if self.monitor_thread:self.monitor_thread.join(timeout=3)
+
     def stop(self,expected=None):
         with self.lock:
+            if self.closing:return {'stopped':False,'stopping':True}
             if self.stopping:return {'stopped':False,'stopping':True}
             if expected and (not self.job or expected.get('job_id')!=self.job['id'] or expected.get('kind')!=self.job['kind']):
                 raise ValueError('任务已变化，请刷新状态后再停止')
@@ -698,7 +755,7 @@ class Backend:
                     if process.poll() is not None:
                         job.update(status='stopped',finished=time.time())
                         from .job_control import cancel_batch
-                        if game and job['kind'] in ('start','resume','equip','retry-equip','reconcile'):
+                        if not self.closing and game and job['kind'] in ('start','resume','equip','retry-equip','reconcile'):
                             cancel_batch(self.runtime)
                     if __import__('re').fullmatch(r'[0-9a-f]{32}',job.get('id','')):
                         save(self.directory/'jobs'/job['id']/'job.json',{k:v for k,v in job.items() if k!='logs'})
@@ -753,6 +810,8 @@ def make_handler(backend):
                 self.send(200,{'app':'artifact-workbench','instance':hashlib.sha256(str(ROOT).encode()).hexdigest()[:16],
                                **build_info(backend.root),
                                'frozen':bool(getattr(sys,'frozen',False)),
+                               'closing':backend.closing,'tray':bool(backend.tray and backend.tray.visible),
+                               'worker_group':backend.workers is not None,
                                'administrator':bool(ctypes.windll.shell32.IsUserAnAdmin()) if sys.platform=='win32' else False});return
             if path=='/api/bootstrap':
                 from .package_info import build_info
@@ -815,6 +874,15 @@ def make_handler(backend):
                 if not 0<length<=limit:raise ValueError('请求大小无效')
                 data=json.loads(self.rfile.read(length))
                 path=urlparse(self.path).path
+                if path=='/api/exit':
+                    if not isinstance(data,dict) or data.get('confirm') is not True:
+                        raise ValueError('请确认退出工坊。')
+                    backend.request_exit()
+                    self.send(202,{'exiting':True})
+                    return
+                if backend.closing:
+                    self.send(409,{'error':'工坊正在退出。'})
+                    return
                 if path=='/api/config':result=backend.save_config(data)
                 elif path=='/api/updates':result=backend.updates.handle(data)
                 elif path=='/api/engine':result=backend.manage_engine(data)
@@ -843,9 +911,29 @@ def make_handler(backend):
 def serve(port=8766):
     backend=Backend();server=ThreadingHTTPServer(('127.0.0.1',port),make_handler(backend))
     from .hotkey import EmergencyHotkey
-    backend.hotkey=EmergencyHotkey(backend.emergency_stop,lambda:bool(backend.process and backend.process.poll() is None) or backend.stop_available);backend.hotkey.start()
+    from .desktop_tray import Tray
+    from .worker_group import WorkerGroup
     url=f'http://127.0.0.1:{server.server_port}'
-    save(backend.directory/'server.json',{'url':url,'pid':__import__('os').getpid()})
-    print(f'圣遗物工坊：{url}',flush=True)
-    try:server.serve_forever()
-    finally:backend.hotkey.close();server.server_close()
+    marker=backend.directory/'server.json'
+    backend.hotkey=EmergencyHotkey(backend.emergency_stop,lambda:bool(backend.process and backend.process.poll() is None) or backend.stop_available)
+    try:
+        if os.name=='nt':
+            backend.workers=WorkerGroup()
+        def shutdown():
+            try:backend.drain()
+            finally:server.shutdown()
+        backend.shutdown_callback=shutdown
+        backend.hotkey.start()
+        if os.name=='nt':
+            backend.tray=Tray(url,backend)
+            backend.tray.start()
+        save(marker,{'url':url,'pid':os.getpid(),'worker_group':backend.workers.identity if backend.workers else None})
+        print(f'圣遗物工坊：{url}',flush=True)
+        server.serve_forever(poll_interval=.1)
+    finally:
+        if not backend.closing:backend.drain()
+        backend.hotkey.close()
+        if backend.tray:backend.tray.close()
+        server.server_close()
+        if read(marker,{}).get('pid')==os.getpid():
+            marker.unlink(missing_ok=True)

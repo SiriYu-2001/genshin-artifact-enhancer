@@ -1,11 +1,10 @@
 """Cross-check the pinned game data and both import formats without game input."""
-import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from enhancer import gg_capture, good_backend
+from enhancer import good_backend
 from enhancer.good_enhancement import wire
 from enhancer.import_inventory import ALIASES, DATA, commit_import, parse_document
 from enhancer.model import Profile
@@ -27,11 +26,7 @@ OWNERS = {'Anastasya': ('10000149', '安娜丝塔夏'), 'Danica': ('10000147', '
 
 class GameCatalogTests(unittest.TestCase):
     def test_public_snapshot_and_all_readers_agree(self):
-        gg = json.loads((ROOT/'tools/gg-scanner-data.json').read_bytes())
-        canonical = json.dumps(gg, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
-        self.assertEqual(hashlib.sha256(canonical).hexdigest(), gg_capture.DATA_SHA)
-        self.assertEqual(gg['sourceRevision'], DATA['mapping_revision'])
-        self.assertEqual(gg['mappings'], json.loads((ROOT/'data/goodscanner-mappings.json').read_bytes()))
+        vision = json.loads((ROOT/'data/goodscanner-mappings.json').read_bytes())
         bgi = json.loads((ROOT/'bgi/mappings.json').read_bytes())
         self.assertEqual(bgi['sets'], SET_LABELS)
         self.assertEqual(bgi['names'], DATA['piece_names'])
@@ -39,18 +34,13 @@ class GameCatalogTests(unittest.TestCase):
         for key in SET_LABELS:
             self.assertEqual(set(DATA['piece_names'][key]), set(SLOTS))
             self.assertEqual(ALIASES[good_backend.set_key_to_good(key).casefold()], key)
-        for row in gg['mappings']['characters']:
+        for row in vision['characters']:
             self.assertEqual(DATA['characters'][row['id']], row['n']['zh'])
         for key, (number, english, label, names) in SETS.items():
             self.assertEqual(SET_LABELS[key], label)
-            self.assertEqual(gg['capture']['set_map'][number], english)
+            self.assertEqual(ALIASES[english.casefold()],key)
             self.assertEqual(DATA['piece_names'][key], dict(zip(SLOTS, names.split())))
-            for rarity in (4, 5):
-                found = {a['slot'].lower() for a in gg['capture']['artifact_map'].values()
-                         if a['set'] == english and a['rarity'] == rarity}
-                self.assertEqual(found, set(SLOTS))
         for key, (number, label) in OWNERS.items():
-            self.assertEqual(gg['capture']['character_map'][number], key)
             self.assertEqual(good_backend.character_key([label]), key)
         with TemporaryDirectory() as tmp:
             catalog = Backend(Path(tmp)).catalog()

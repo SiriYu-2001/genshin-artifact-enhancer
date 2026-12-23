@@ -725,7 +725,7 @@
     "Vodyanitsa": "沃雅妮莎"
   },
   "goodscanner_reference": "https://github.com/Anyrainel/GOODScanner/blob/bffc4aad040eac0bb5f10c8b0b2ef86121fb29b5/genshin/src/scanner/common/models.rs",
-  "goodscanner_mapping_source": "https://ggartifact.com/good/genshin_scanner_data.json",
+  "goodscanner_mapping_source": "data/goodscanner-mappings.json",
   "mapping_checked_on": "2026-12-19",
   "mona_reference": "https://github.com/wormtql/genshin_artifact/blob/main/src/utils/checkImportJson.js",
   "mapping_revision": "663f2f3ea151be236d223b7fc3860df101edfac4"

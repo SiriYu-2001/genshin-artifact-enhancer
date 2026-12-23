@@ -18,9 +18,6 @@ def _main(request=None):
     try:
         if kind==upgrade_review.KIND:
             result=upgrade_review.calculate(ROOT/'runtime',request)
-        elif kind=='gg-import':
-            from .gg_capture import collect
-            result=collect(ROOT,output.parent,lambda x:print(json.dumps(x,ensure_ascii=False),flush=True))
         elif kind=='scan':
             from .workflow import fresh_scan
             scan=fresh_scan(request.get('scope','current'))
@@ -155,7 +152,7 @@ def _main(request=None):
             if equipment.get('loadouts'):
                 if 'report' in failure:failure['equipment']=equipment
                 else:failure['loadouts']=equipment['loadouts']
-        stopped=(output.parent/'stop.signal').exists() if kind=='gg-import' else stop_requested(ROOT)
+        stopped=stop_requested(ROOT)
         failure.update(status='stopped' if stopped else 'failed',error=str(exc))
         save(output,failure)
         raise
@@ -177,6 +174,10 @@ def main():
             if selected(ROOT)=='goodscanner':
                 from .good_backend import prepare_game_job
                 prepare_game_job(ROOT)
+                if getattr(sys,'frozen',False) and request['kind'] in ('start','resume','reshape-guide'):
+                    # Resolve UAC before writing a consumable batch or a pending hand.
+                    from .good_backend import ensure_backend
+                    ensure_backend(ROOT)
             if request['kind']=='resume':
                 upgrade_review.resume(ROOT/'runtime',previous,request['review'])
             return _main(request)

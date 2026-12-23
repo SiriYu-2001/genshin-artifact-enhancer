@@ -106,31 +106,54 @@ def read(path,default=None):
     except (ValueError,OSError):return default
 
 
-def owned_process_running(state):
-    if os.name!='nt' or not state.get('pid') or not state.get('exe_path'):return False
+def _running_image(pid):
+    """Wait/query the image path only. No command lines or process memory."""
+    if os.name!='nt' or type(pid) is not int or not (0<pid<=0xffffffff):
+        return None
+    from ctypes import wintypes as W
     kernel=ctypes.WinDLL('kernel32',use_last_error=True)
-    kernel.OpenProcess.argtypes=[ctypes.c_ulong,ctypes.c_bool,ctypes.c_ulong];kernel.OpenProcess.restype=ctypes.c_void_p
-    kernel.CloseHandle.argtypes=[ctypes.c_void_p]
-    kernel.QueryFullProcessImageNameW.argtypes=[ctypes.c_void_p,ctypes.c_ulong,ctypes.c_wchar_p,ctypes.POINTER(ctypes.c_ulong)]
-    kernel.WaitForSingleObject.argtypes=[ctypes.c_void_p,ctypes.c_ulong];kernel.WaitForSingleObject.restype=ctypes.c_ulong
-    # QUERY_LIMITED_INFORMATION | SYNCHRONIZE. An exited process may remain
-    # queryable while someone holds a handle; its image path is not liveness.
-    handle=kernel.OpenProcess(0x1000|0x100000,False,state['pid'])
+    kernel.OpenProcess.argtypes=[W.DWORD,W.BOOL,W.DWORD];kernel.OpenProcess.restype=W.HANDLE
+    kernel.CloseHandle.argtypes=[W.HANDLE]
+    kernel.QueryFullProcessImageNameW.argtypes=[W.HANDLE,W.DWORD,W.LPWSTR,ctypes.POINTER(W.DWORD)]
+    kernel.WaitForSingleObject.argtypes=[W.HANDLE,W.DWORD];kernel.WaitForSingleObject.restype=W.DWORD
+    handle=kernel.OpenProcess(0x1000|0x100000,False,pid) # limited query + synchronize
     if not handle:
         error=ctypes.get_last_error()
-        if error==87:return False  # PID no longer exists (ERROR_INVALID_PARAMETER).
-        raise RuntimeError(f'无法核验后台进程是否退出（Windows 错误 {error}），停止标记已保留；请关闭旧工坊并以管理员权限重开')
+        if error==87:return None
+        raise RuntimeError(f'无法核验后台进程是否退出（Windows 错误 {error}），请退出旧工坊后重试')
     try:
         outcome=kernel.WaitForSingleObject(handle,0)
-        if outcome==0:return False  # WAIT_OBJECT_0: process has terminated.
+        if outcome==0:return None
         if outcome!=0x102:raise RuntimeError(f'查询后台退出信号失败（Windows 错误 {ctypes.get_last_error()}），停止标记已保留')
-        buffer=ctypes.create_unicode_buffer(4096);size=ctypes.c_ulong(len(buffer))
+        buffer=ctypes.create_unicode_buffer(32768);size=W.DWORD(len(buffer))
         if not kernel.QueryFullProcessImageNameW(handle,0,buffer,ctypes.byref(size)):
-            # Exit can race the image query; recheck the same process object.
-            if kernel.WaitForSingleObject(handle,0)==0:return False
+            if kernel.WaitForSingleObject(handle,0)==0:return None
             raise RuntimeError(f'无法核验后台程序路径（Windows 错误 {ctypes.get_last_error()}），停止标记已保留')
-        return os.path.normcase(buffer.value)==os.path.normcase(state['exe_path'])
+        return Path(buffer.value)
     finally:kernel.CloseHandle(handle)
+
+
+def owned_process_running(state):
+    return bool(state.get('exe_path') and _running_image(state.get('pid'))==Path(state['exe_path']))
+
+
+# The long-lived host keeps the exact Popen handle. A journal PID is never
+# sufficient authority to kill a process after a UI restart or PID reuse.
+_native_child=None
+
+
+def service_native_stop():
+    global _native_child
+    if _native_child is None:return
+    process,shutdown,since=_native_child
+    if process.poll() is not None:
+        _native_child=None
+    elif shutdown.is_file():
+        if since is None:
+            _native_child=(process,shutdown,time.monotonic())
+        elif time.monotonic()-since>=1.2:
+            process.kill()
+            _native_child=None
 
 
 def same_backend_instance(first,second):
@@ -140,8 +163,7 @@ def same_backend_instance(first,second):
 
 
 def stop_owned_backend(root=ROOT,grace=2,*,expected_state=None):
-    """Stop only the backend whose executable AND instance arguments we own."""
-    import psutil
+    """Signal only this instance. The spawning host owns the kill handle."""
     root=Path(root)
     state=read(root/'runtime/goodscanner/server.json',{}) if expected_state is None else dict(expected_state)
     if state.get('directory'):
@@ -149,20 +171,13 @@ def stop_owned_backend(root=ROOT,grace=2,*,expected_state=None):
         if not directory.is_relative_to((root/'runtime/goodscanner/instances').resolve()):raise RuntimeError('后台目录不属于当前工坊')
         if directory.exists():(directory/'shutdown.signal').touch()
     deadline=time.monotonic()+grace
-    while owned_process_running(state) and time.monotonic()<deadline:time.sleep(.1)
+    while owned_process_running(state) and time.monotonic()<deadline:
+        service_native_stop()
+        time.sleep(.1)
     if owned_process_running(state):
-        if not state.get('directory'):raise RuntimeError('后台缺少实例目录，无法安全确认退出；请关闭旧程序')
-        try:
-            process=psutil.Process(state['pid'])
-            expected=(root/'bin/goodscanner/workbench_goodscanner.exe').resolve()
-            args=process.cmdline()
-            if Path(process.exe()).resolve()!=expected or str(directory/'config.json') not in args or str(directory/'shutdown.signal') not in args:
-                raise RuntimeError('后台身份无法核验，保留中断标记；请关闭旧工坊后重试')
-            process.kill();process.wait(timeout=2)
-        except psutil.NoSuchProcess:pass
-        except (psutil.AccessDenied,psutil.TimeoutExpired) as exc:
-            raise RuntimeError('后台未能退出，请以管理员权限重开本程序；停止标记已保留') from exc
-    if owned_process_running(state):raise RuntimeError('后台尚未退出，停止标记已保留')
+        if not state.get('instance') or not state.get('directory') or not state.get('exe_path'):
+            raise RuntimeError('后台身份无法核验，保留中断标记。请退出旧工坊后重试。')
+        raise RuntimeError('后台尚未退出，停止标记已保留。请从右上角退出工坊后重新打开。')
     current=read(root/'runtime/goodscanner/server.json',{})
     if state and (same_backend_instance(state,current) or expected_state is None and state==current):
         state['state']='stopped';save(root/'runtime/goodscanner/server.json',state)
@@ -170,19 +185,11 @@ def stop_owned_backend(root=ROOT,grace=2,*,expected_state=None):
 
 def legacy_controller_running(root):
     """A stale JSON 'running' flag is not a live legacy controller."""
-    import psutil
     state=read(Path(root)/'runtime/session.json',{})
     if state.get('state')!='running':return False
-    for key in ('controller_pid','pid'):
-        if not state.get(key):continue
-        try:
-            process=psutil.Process(state[key])
-            if key=='pid' and Path(process.exe()).resolve()==(Path(root)/'bin/cocogoat-control.exe').resolve():return True
-            if key=='controller_pid' and any(str(Path(root)/'tools'/name).casefold() in ' '.join(process.cmdline()).casefold()
-                    for name in ('Start-Controller.ps1','Start-ControllerBootstrap.ps1')):return True
-        except psutil.NoSuchProcess:continue
-        except psutil.AccessDenied:return True
-    return False
+    if _running_image(state.get('pid'))==(Path(root)/'bin/cocogoat-control.exe').resolve():return True
+    host=_running_image(state.get('controller_pid'))
+    return host is not None and host.name.lower() in ('powershell.exe','pwsh.exe')
 
 
 def prepare_game_job(root=ROOT):
@@ -223,7 +230,8 @@ class GoodClient:
         allowed=('/workbench','/health','/status','/result?jobId=','/artifacts?jobId=') if method=='GET' else ('/scan','/equip','/enhance')
         if not any(path==p or (p.endswith('=') and path.startswith(p)) for p in allowed):raise ValueError('Unsupported GOODScanner operation')
         if method=='POST' and stop_requested(self.root):raise InputNotSent('已中断，不再发送游戏操作')
-        response=self.http.request(method,self.state['endpoint']+path,json=body,timeout=2 if path in ('/workbench','/health') else 8)
+        response=self.http.request(method,self.state['endpoint']+path,json=body,allow_redirects=False,timeout=2 if path in ('/workbench','/health') else 8)
+        if response.is_redirect is True:raise RuntimeError('拒绝视觉执行器重定向，未重发操作。')
         if not response.ok:
             try:message=response.json().get('error',f'HTTP {response.status_code}')
             except ValueError:message=f'HTTP {response.status_code}'
@@ -259,8 +267,26 @@ class GoodClient:
         except Exception as exc:
             add_failure_note(error,'后台中断诊断无法保存：'+str(exc))
 
-    def run(self,path,payload,directory,stage,timeout=1200,progress_context=None):
+    def game_window(self):
+        """Recover fullscreen minimization after UAC only before a submission."""
         window=self.request('GET','/workbench').get('window',{})
+        if window.get('found') and (window.get('width'),window.get('height'))==(0,0):
+            from .vision_session import restore_game
+            print(json.dumps({'phase':'preflight','message':'游戏窗口已最小化，正在恢复。如果没有自动展开，请切回原神。'},ensure_ascii=False),flush=True)
+            restore_game(self.root)
+            deadline=time.monotonic()+15
+            while time.monotonic()<deadline:
+                if stop_requested(self.root):raise InputNotSent('已中断，未向游戏发送操作。')
+                time.sleep(.2)
+                window=self.request('GET','/workbench').get('window',{})
+                if not window.get('found') or (window.get('width'),window.get('height'))!=(0,0):
+                    break
+            else:
+                raise InputNotSent('原神窗口仍处于最小化状态。请从任务栏恢复游戏后重试，未向游戏发送操作。')
+        return window
+
+    def run(self,path,payload,directory,stage,timeout=1200,progress_context=None):
+        window=self.game_window()
         if not window.get('found'):raise RuntimeError('未找到唯一的原神窗口。请先打开游戏；导入 JSON 和计算配装不需要打开游戏。')
         width, height = window.get('width'), window.get('height')
         if not supported_client(width, height):
@@ -327,10 +353,51 @@ class GoodClient:
         return identifier,result
 
 
+def visual_settings(raw):
+    """Local tuning only. Do not forward paths, ports or export options to the host."""
+    if not isinstance(raw,dict):
+        return {}
+    settings={}
+    for name,value in raw.items():
+        if name in ('ocr_pool_v4_override','ocr_pool_v5_override') and type(value) is int and 0<=value<=16:
+            settings[name]=value
+        elif name in ('char_tab_delay','char_next_delay','char_open_delay','char_close_delay',
+                      'inv_scroll_delay','inv_tab_delay','inv_open_delay','artifact_initial_wait',
+                      'artifact_panel_timeout','artifact_extra_delay','mgr_transition_delay',
+                      'mgr_action_delay','mgr_cell_delay','mgr_scroll_delay') and type(value) is int and 0<=value<=15000:
+            settings[name]=value
+        elif name=='hdr_mode' and type(value) is bool:
+            settings[name]=value
+        elif name=='hdr_white_point' and type(value) in (int,float) and 0<value<=10000:
+            settings[name]=value
+        elif name=='capture_method' and value in ('bit_blt','print_window','wgc'):
+            settings[name]=value
+        elif name in ('traveler_name','wanderer_name','manekin_name','manekina_name') and isinstance(value,str) and len(value)<=64:
+            settings[name]=value
+    return settings
+
+
 def ensure_backend(root=ROOT):
-    if os.name!='nt' or not ctypes.windll.shell32.IsUserAnAdmin():
-        raise RuntimeError('请以管理员权限启动工坊，GOODScanner 不会另行重复申请权限')
+    if os.name!='nt':raise RuntimeError('视觉执行器需要 Windows')
     owner=os.environ.get('WORKBENCH_OWNER')
+    if not ctypes.windll.shell32.IsUserAnAdmin():
+        from .vision_session import request,active
+        if not owner or not os.environ.get('WORKBENCH_UI_PID'):
+            raise RuntimeError('请从工坊主界面启动游戏操作，或在管理员终端运行命令行。')
+        if stop_requested(root):raise RuntimeError('已中断，未启动游戏操作。')
+        marker=Path(root)/'runtime/goodscanner/server.json'
+        if active(owner):
+            state=read(marker,{})
+            if state.get('owner')==owner and state.get('state')=='running':
+                client=GoodClient(state,root)
+                if client.ready():return client
+        request(root)
+        state=read(marker,{})
+        if state.get('owner')!=owner or state.get('state')!='running':
+            raise RuntimeError('未能核对当前视觉执行器，未操作游戏。')
+        client=GoodClient(state,root)
+        if not client.ready():raise RuntimeError('视觉执行器尚未就绪，请重试。')
+        return client
     root=Path(root);runtime=root/'runtime';runtime.mkdir(exist_ok=True)
     directory=runtime/'goodscanner';directory.mkdir(exist_ok=True)
     executable=root/'bin/goodscanner/workbench_goodscanner.exe'
@@ -363,8 +430,7 @@ def ensure_backend(root=ROOT):
     config={'lang':'zh','scan_characters':False,'scan_weapons':False,'scan_artifacts':True,'scan_achievements':False,
             'dump_images':False,'dump_job_data':False,'save_on_cancel':False,'only_keep_latest_export':False,
             'ocr_pool_v4_override':2,'ocr_pool_v5_override':2}
-    config.update(read(directory/'settings.json',{}))
-    config.update(dump_images=False,dump_job_data=False,save_on_cancel=False)
+    config.update(visual_settings(read(directory/'settings.json',{})))
     save(work/'config.json',config)
     with socket.socket() as probe:probe.bind(('127.0.0.1',0));port=probe.getsockname()[1]
     token=secrets.token_urlsafe(32)
@@ -375,6 +441,8 @@ def ensure_backend(root=ROOT):
     with (work/'server.log').open('wb') as log:
         process=subprocess.Popen([str(executable),str(port),str(work/'config.json'),str(shutdown)],cwd=work,env=env,
                                  stdout=log,stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    global _native_child
+    _native_child=(process,shutdown,None)
     state={'state':'starting','pid':process.pid,'owner':owner,'instance':instance,'endpoint':f'http://127.0.0.1:{port}',
            'token':token,'directory':str(work),'exe_hash':digest,'mapping_hash':mapping_hash,'exe_path':str(executable),'revision':REVISION}
     try:

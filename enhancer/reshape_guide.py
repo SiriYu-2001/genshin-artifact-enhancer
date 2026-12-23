@@ -68,6 +68,10 @@ def click_row(row, frame_size):
     import win32api, win32con, win32gui, ctypes
     if type(row) is not int or not 0<=row<len(ROW_Y):
         raise ValueError('无效的词条行')
+    if not ctypes.windll.shell32.IsUserAnAdmin():
+        from .vision_session import request, LOCK
+        from .navigation import ROOT
+        return request(ROOT,LOCK,row=row,size=list(frame_size))
     u=ctypes.windll.user32
     u.SetThreadDpiAwarenessContext.restype=ctypes.c_void_p
     old=u.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))

@@ -15,13 +15,20 @@ app=folder/'ArtifactWorkbench';assert not (app/'runtime').exists()
 manifest=json.loads((app/'build-manifest.json').read_text(encoding='utf-8'))
 version=manifest['release']
 for name,digest in manifest['files'].items():assert hashlib.sha256((app/name).read_bytes()).hexdigest()==digest,name
-pe=pefile.PE(str(app/'ArtifactWorkbench.exe'));uac=False
+from check_visual_bundle import verify_visual_bundle
+checked_pe=verify_visual_bundle(app)
+pe=pefile.PE(str(app/'ArtifactWorkbench.exe'));uac=False;ordinary=False
 for entry in pe.DIRECTORY_ENTRY_RESOURCE.entries:
     if entry.id==24:
         for name in entry.directory.entries:
             for lang in name.directory.entries:
-                d=lang.data.struct;uac |= b'requireAdministrator' in pe.get_data(d.OffsetToData,d.Size)
-assert uac
+                d=lang.data.struct
+                declarations=pe.get_data(d.OffsetToData,d.Size)
+                uac |= b'requireAdministrator' in declarations or b'highestAvailable' in declarations
+                ordinary |= b'asInvoker' in declarations
+pe.close()
+assert ordinary and not uac and manifest.get('vision_only') is True
+assert {f.name for f in app.rglob('*.exe')}=={'ArtifactWorkbench.exe','workbench_goodscanner.exe','yas_readonly.exe'}
 for name in ('bin/goodscanner/workbench_goodscanner.exe','bin/onnxruntime.dll','bin/goodscanner/VCRUNTIME140.dll','bin/goodscanner/MSVCP140.dll','python310.dll','data/goodscanner-mappings.json'):
     assert (app/name).is_file(),name
 keep=('SYSTEMROOT','WINDIR','TEMP','TMP','USERPROFILE','APPDATA','LOCALAPPDATA','PROGRAMFILES','PROGRAMFILES(X86)','PROGRAMDATA','COMSPEC','PATHEXT')
@@ -30,9 +37,6 @@ env['PATH']=r'C:\Windows\System32;C:\Windows';env['PYTHONNOUSERSITE']='1';env['W
 for key in ('USERPROFILE','APPDATA','LOCALAPPDATA','TEMP','TMP'):
     target=folder/('empty-'+key.lower());target.mkdir();env[key]=str(target)
 
-# Read-only UI smoke at ordinary privileges; no persistent compatibility setting
-# or manifest modification. Real launches retain their administrator prompt.
-env['__COMPAT_LAYER']='RunAsInvoker'
 log=(folder/'startup.log').open('wb')
 process=subprocess.Popen([str(app/'ArtifactWorkbench.exe'),'--no-browser'],cwd=app,env=env,stdout=log,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW)
 opener=build_opener(ProxyHandler({}));url='';token=''
@@ -76,20 +80,14 @@ try:
         assert sample73['can_import'] and sample73['mature']==5
     preview=api('/api/inventory/import',{'action':'preview','filename':'synthetic-good.json','content':json.dumps({'format':'GOOD','version':3,'artifacts':artifacts})})
     assert preview['can_import'];imported=api('/api/inventory/import',{'action':'commit','preview':preview['preview']})
-    gg_failure_checked=False
-    if manifest.get('gg_capture'):
-        assert 'id="inventory-gg"' in html and 'id="inventory-gg-stop"' in html
-        for name in ('GGScanner.exe','onnxruntime.dll','data/genshin_scanner_data.json'):
-            assert (app/'bin/ggcapture'/name).is_file()
-        if not health['administrator']:
-            task=api('/api/jobs',{'kind':'gg-import'})['id']
-            for _ in range(160):
-                j=api('/api/state')['job']
-                if j and j['id']==task and j['status']!='running':break
-                time.sleep(.25)
-            assert j['status']=='failed' and '管理员' in j['result']['error']
-            assert [s['id'] for s in api('/api/catalog')['snapshots']]==[imported['snapshot_id']]
-            gg_failure_checked=True
+    assert html.count('class="panel entry-card ')==2
+    for stat, rolls in zip(artifacts[0]['substats'], [[3.5,3.11,3.11,3.11,3.11,2.72],[5.18],[18.65],[18.52]]):
+        stat['rolls']=rolls
+        stat['initialValue']=rolls[0]
+    fine=api('/api/inventory/import',dict(action='preview',filename='detailed.json',
+        content=json.dumps(dict(format='GOOD',version=3,artifacts=[artifacts[0]]))))
+    assert fine['can_import'] and fine['full_roll_history']==1
+    assert not health['administrator'] and not api('/api/state')['vision_authorized']
     mona={'flower':[{'setName':'gladiatorFinale','position':'flower','star':5,'level':20,'mainTag':{'name':'lifeStatic','value':4780},
                     'normalTags':[{'name':k,'value':v} for k,v in [('critical',.187),('recharge',.052),('elementalMastery',19),('defendStatic',19)]],'equip':None,'omit':False}]}
     assert api('/api/inventory/import',{'action':'preview','filename':'synthetic-mona.json','content':json.dumps(mona)})['can_import']
@@ -173,8 +171,8 @@ try:
     assert process.wait(timeout=15)==0
     assert not (app/'runtime/ui/server.json').exists()
     proof={'status':'passed','normal_exit':True,'version':version,'archive_sha256':hashlib.sha256(archive.read_bytes()).hexdigest(),
-           'gg_capture_bundle':manifest.get('gg_capture'),'gg_failure_preserved_inventory':gg_failure_checked,
-           'manifest_requires_administrator':True,'ui_test_privilege':'standard-user read-only compatibility mode',
+           'detailed_good_file':True,'vision_only':True,'pe_import_tables_checked':checked_pe,
+           'manifest_requires_administrator':False,'ui_test_privilege':'standard user',
            'frozen_ui':True,'initial_inventory_empty':True,'config_saved_and_read':True,'good_import':True,'mona_import_preview':True,
            'allocation_preview_worker':True,'wear_selection_generated':True,'preview_expected_gain':True,'exclude_and_restore':True,'longterm_plans':sorted(plans),'update_check_default_off':True,'sample_demands':12,'bundled_ocr_replay':True,'game_73_catalog_and_import':True,'python_on_path':False,'agent_environment':False,
            'external_dependency_downloads':False,'python_external_network_blocked':True,'empty_user_cache':True,'stale_config_recovered':True,'stop_then_new_job':True,'game_input':False,'live_game_acceptance':False}

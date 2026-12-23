@@ -116,8 +116,8 @@ class RecoveryTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root=Path(tmp);directory=root/'runtime/goodscanner/instances/a';directory.mkdir(parents=True)
             (directory.parents[1]/'server.json').write_text(json.dumps({'pid':123,'directory':str(directory)}))
-            p=Mock();p.exe.return_value=str(root/'bin/goodscanner/workbench_goodscanner.exe');p.cmdline.return_value=['unrelated-job']
-            with patch.object(good,'owned_process_running',return_value=True),patch('psutil.Process',return_value=p):
+            p=Mock()
+            with patch.object(good,'owned_process_running',return_value=True),patch.object(good,'_native_child',(p,directory/'different.signal',None)):
                 with self.assertRaisesRegex(RuntimeError,'身份无法核验'):good.stop_owned_backend(root,grace=0)
             p.kill.assert_not_called()
 

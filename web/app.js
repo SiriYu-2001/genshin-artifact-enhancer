@@ -222,12 +222,12 @@ function renderCatalog(){
   const e=catalog.engines||{},bgi=e.backend==='bgi';
   $('execution-backend').value=e.backend||'goodscanner';$('bgi-root').value=e.bgi_root||'';
   $('engine-title').textContent=bgi?'BGI 负责识别与游戏操作':'统一执行器：GOODScanner';
-  $('check-backend').textContent=bgi?'检查 BGI 连接':'检查 GOODScanner 连接';
+  $('check-backend').textContent=bgi?'检查 BGI 连接':'授权并检查视觉执行器';
   $('engine-connection-state').textContent=bgi?'连接状态：'+(e.bgi?.state==='ready'?'已连接':e.bgi?.state==='working'?'作业运行中':'未连接，请在 BGI 调度器运行 ArtifactWorkbenchBGI 配置组一次。'):'原执行后端已启用。';
   $('engine-limit').hidden=!bgi;
-  $('engine-scan-note').textContent=bgi?'请使用简体中文和 1920×1080 窗口，先在 BGI 运行工坊连接脚本。':'按游戏内筛选读取圣遗物。支持简体中文和 16:9 游戏窗口，含 4K。';
+  $('engine-scan-note').textContent=bgi?'请使用简体中文和 1920×1080 窗口，先在 BGI 运行工坊连接脚本。':'纯视觉扫描，支持简体中文 16:9 窗口。首次操作游戏时申请管理员权限。';
   const snapshot=$('snapshot').value;
-  $('snapshot').innerHTML=catalog.snapshots.length?catalog.snapshots.map(s=>`<option value="${s.id}">${s.date} · ${s.five_star} 件五星${s.engine==='GGScanner'?' · GG 精确导入':s.source==='import'?' · JSON 导入':s.derived?' · 记录快照':''}</option>`).join(''):'<option value="">请先导入或扫描库存</option>';
+  $('snapshot').innerHTML=catalog.snapshots.length?catalog.snapshots.map(s=>`<option value="${s.id}">${s.date} · ${s.five_star} 件五星${s.source==='import'?' · JSON 导入':s.derived?' · 记录快照':''}</option>`).join(''):'<option value="">请先导入或扫描库存</option>';
   if(catalog.snapshots.some(s=>s.id===snapshot))$('snapshot').value=snapshot;
   $('saved-configs').innerHTML='<option value="">打开已保存配置…</option>'+catalog.configs.map(c=>`<option value="${c.id}">${esc(c.name)} · ${c.count}需求</option>`).join('');
   renderLibrary();snapshotNote();renderElixirForm();renderPresetOptions();inventoryPanel?.render();
@@ -247,7 +247,6 @@ function renderResults(result,job){
     return;
   }
   if(result.review_needed){host.className='panel';host.textContent='重算后出现未确认的新目标，已暂停。点击「预览并继续」核对下一批候选。';return;}
-  if(result.kind==='gg-import'&&result.status==='completed'){$('results').className='panel';$('results').textContent=`GG 精确导入完成，已保存 ${result.five_star} 件五星圣遗物，其中 ${result.full_roll_history} 件具备完整档位。`;return;}
   if(result.status==='stopped'){$('results').className='panel';$('results').textContent='任务已停止。已完成的记录保留，可回到库存导入或配置页面开始新任务。';return;}
   if(result.kind==='dust'){$('results').className='panel';$('results').textContent='启圣之尘建议已保存，请在“启圣之尘”页查看。';return;}
   if(['farm-forecast','dust-timing','resource-plan'].includes(result.kind)){$('results').className='panel';$('results').innerHTML='<button class="text-action" data-go="planning" data-plan-link="'+result.kind+'">查看长期规划结果 →</button>';return;}
@@ -329,6 +328,10 @@ async function refreshState(){
     $('connection-dot').className='online';$('connection').textContent=busy?'本地任务运行中':'本地服务已连接';
     for(const id of ['scan-only','preview','start','equip-loadouts','elixir-calculate'])$(id).disabled=busy;
     if(catalog.engines?.enhancement_available===false)$('start').disabled=true;
+    if(catalog.engines?.backend!=='bgi'){
+      $('check-backend').textContent=state.vision_authorized?'检查视觉执行器连接':'授权并检查视觉执行器';
+      $('vision-access').textContent=state.vision_authorized?'游戏操作已获授权，退出工坊时结束。':'文件导入和计算无需授权。首次操作游戏或检查执行器时，Windows 会请求一次管理员授权。';
+    }
     if(profile().set_requirement==='2+2')$('elixir-calculate').disabled=true;
     $('save-engine').disabled=busy;
     window.__unfinishedBatch=!!state.unfinished_batch;$('return-config').disabled=busy;$('reconciliation-notice').hidden=!state.needs_reconciliation;
@@ -343,7 +346,7 @@ async function refreshState(){
       $('elixir-status').textContent=job.status==='running'?detail:job.status==='completed'?'建议已计算并保存，可切换优先目标查看。':job.status==='stopped'?'本次计算已停止，设置已保留。':job.result?.error||'计算失败，请查看运行日志。';
     }
     const labels={running:'任务正在运行',completed:'任务完成',deferred:'强化已结束，部分候选暂缓',failed:'任务已停止，需要处理',stopped:'本轮已结束，进度已保存'};
-    const kind={'enhance-preview':'强化预览','gg-import':'GG 精确导入',preview:'离线配装计算',scan:'扫描库存',reconcile:'核对上次结果',start:'序贯强化',resume:'继续强化',equip:'独立穿戴','retry-equip':'恢复穿戴',elixir:'祝圣之霜建议',dust:'启圣之尘建议','farm-forecast':'自然刷取预测','dust-timing':'单次用尘时机','resource-plan':'霜尘联合规划'};
+    const kind={'enhance-preview':'强化预览',preview:'离线配装计算',scan:'扫描库存',reconcile:'核对上次结果',start:'序贯强化',resume:'继续强化',equip:'独立穿戴','retry-equip':'恢复穿戴',elixir:'祝圣之霜建议',dust:'启圣之尘建议','farm-forecast':'自然刷取预测','dust-timing':'单次用尘时机','resource-plan':'霜尘联合规划'};
     $('run-title').textContent=state.stopping?'正在停止输入并退出后台':labels[job.status]||job.status;$('run-dot').className='status-dot '+job.status;
     const sec=Math.floor(((job.finished||Date.now()/1000)-job.started));$('elapsed').textContent=`${kind[job.kind]} · ${Math.floor(sec/60)}分${sec%60}秒`;
     $('run-detail').textContent=job.status==='running'?detailFromLogs(job.logs):job.status==='failed'?(job.result?.error||'请展开日志查看原因。未确认的操作不会自动重复提交。'):job.status==='deferred'?'达标候选已处理完。暂缓原因和处理建议见下方明细，不需要强行确认。':job.status==='stopped'?'可以开始其他任务，也可以选择继续上次进度。':'结果与记录已保存到本机。';
@@ -497,7 +500,7 @@ export async function boot(){
     }
     renderCatalog();
   }});
-  inventoryPanel=createInventoryUI({api,instance:storageInstance,catalog:()=>catalog,selected:()=>$('snapshot').value,choose:id=>{$('snapshot').value=id;$('fresh-scan').checked=false;snapshotNote();renderElixirForm();persist();},refresh:async()=>{catalog=await api('/api/catalog');renderCatalog();},scan:scope=>launch('scan',scope),notify});
+  inventoryPanel=createInventoryUI({api,catalog:()=>catalog,selected:()=>$('snapshot').value,choose:id=>{$('snapshot').value=id;$('fresh-scan').checked=false;snapshotNote();renderElixirForm();persist();},refresh:async()=>{catalog=await api('/api/catalog');renderCatalog();},scan:scope=>launch('scan',scope),notify});
   inventoryPanel.render();await refreshState();await flushDraft();showPage(window.location.hash?window.location.hash.slice(1):'inventory');
   window.ArtifactWorkbench={getDraft:()=>copy(draft),serialize:()=>serializeDraft(draft,active),showPage,flushDraft,importInventory:file=>inventoryPanel.previewFile(file),
     dispose:()=>{clearTimeout(autosaveTimer);clearTimeout(toastTimer);clearInterval(window.__pollTimer);}};

@@ -221,7 +221,7 @@ details[open]>summary::before { transform:rotate(45deg) translate(-1px,-1px) }
 details[open]>summary { margin-bottom:14px }
 details>p { color:var(--muted); font-size:14px }
 
-/* The illustrated cover and the three inventory methods */
+/* The illustrated cover and two inventory methods */
 .relic { display:inline-block; width:1em; height:1em; background-image:url("/art/relics.webp"); background-repeat:no-repeat; background-size:300% 200%; flex-shrink:0; pointer-events:none }
 .relic.crystal { background-position:0 0 }
 .relic.journal { background-position:50% 0 }
@@ -258,7 +258,7 @@ details>p { color:var(--muted); font-size:14px }
 .cover-actions .btn { white-space:nowrap; min-height:47px; padding-inline:24px; gap:15px; flex:none }
 .cover-actions .btn span { font-size:20px; line-height:1 }
 #page-inventory:not(.has-inventory) .cover-actions { display:none }
-.inventory-entry-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; position:relative }
+.inventory-entry-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; position:relative }
 .inventory-entry-grid .entry-card {
   --glow:#bce6df; position:relative; isolation:isolate; display:flex; flex-direction:column; align-items:center;
   min-width:0; text-align:center; margin:0; padding:23px clamp(23px,2.15vw,35px) 24px;
@@ -288,7 +288,6 @@ details>p { color:var(--muted); font-size:14px }
 .entry-card .entry-note { display:block; font-size:12.5px; line-height:1.55; margin-top:12px; min-height:21px; color:#64717d }
 .entry-card button.entry-note { color:#735624; font-weight:600 }
 .entry-card button.entry-note span { font-weight:400 }
-.inventory-entry-grid:has(#inventory-gg-stop:not([hidden])) #inventory-gg { display:none }
 .feedback { margin-top:16px; color:var(--accent); font-weight:500; font-size:14px }
 .feedback:empty { display:none }
 #inventory-preview { border-left:4px solid #518d89 }

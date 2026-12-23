@@ -23,6 +23,14 @@ def main():
         if stream is None or not args:
             setattr(sys,name,(root/'runtime/desktop.log').open('a',encoding='utf-8',buffering=1))
         elif hasattr(stream,'reconfigure'):stream.reconfigure(encoding='utf-8',errors='replace',line_buffering=True)
+    if args[:1]==['--vision-host']:
+        if len(args)!=3 or not getattr(sys,'frozen',False):
+            raise ValueError('需要正式版视觉执行器和当前工坊会话。')
+        from enhancer.package_info import verify_package
+        from enhancer.vision_session import run_host
+        verify_package(root)
+        run_host(root,int(args[1]),args[2])
+        return
     if args[:1]==['-m']:
         module=args[1] if len(args)>1 else ''
         if module not in ('enhancer','enhancer.ui_worker'):raise ValueError('Unsupported worker module')

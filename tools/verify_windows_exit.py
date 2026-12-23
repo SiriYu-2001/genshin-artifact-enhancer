@@ -1,7 +1,7 @@
 """Verify the lifetime of workers in clean, disposable copies of the Windows ZIP.
 
 The default mode never sends game input. --live explicitly requests a
-current-filter scan for each copy and needs an elevated Windows terminal.
+current-filter scan for each copy and needs the normal Windows desktop and a UAC confirmation.
 Run outside the installation being tested. No process-name based cleanup.
 """
 import argparse
@@ -19,7 +19,8 @@ import time
 import zipfile
 from urllib.request import Request, build_opener, ProxyHandler
 
-import psutil
+import ctypes
+from ctypes import wintypes as W
 import win32api
 import win32con
 import win32event
@@ -47,9 +48,13 @@ def closed(port):
 
 
 def handle(pid, path, stack):
-    assert Path(psutil.Process(pid).exe()).samefile(path)
-    h = win32api.OpenProcess(win32con.SYNCHRONIZE, False, pid)
+    h = win32api.OpenProcess(win32con.SYNCHRONIZE|0x1000, False, pid)
     stack.callback(h.Close)
+    query=ctypes.WinDLL('kernel32').QueryFullProcessImageNameW
+    query.argtypes=[W.HANDLE,W.DWORD,W.LPWSTR,ctypes.POINTER(W.DWORD)]
+    buffer=ctypes.create_unicode_buffer(32768)
+    size=W.DWORD(len(buffer))
+    assert query(int(h),0,buffer,ctypes.byref(size)) and Path(buffer.value).samefile(path)
     return h
 
 
@@ -141,7 +146,7 @@ with open('results.jsonl','wb') as output,open('scanner.log','wb') as log:
         assert child.wait(10)==0,child.stdout.read()[:150]
         with child.stdout:pid=int(child.stdout.readline())
         h=handle(pid,native,resources)
-        assert psutil.Process(pid).ppid()==child.pid, 'native process parent mismatch'
+        assert win32job.IsProcessInJob(h,child.task), 'native process outside its worker job'
         query=win32api.OpenProcess(win32con.PROCESS_QUERY_INFORMATION,False,pid)
         try:assert win32job.IsProcessInJob(query,job)
         finally:query.Close()
@@ -176,7 +181,7 @@ def run(archive, output, action, live, recorded=None):
     env={k:v for k,v in os.environ.items() if k.upper() in keep}
     env.update(PATH=r'C:\Windows\System32;C:\Windows',PYTHONNOUSERSITE='1')
     if not live:
-        env.update(WORKBENCH_OFFLINE_TEST='1',__COMPAT_LAYER='RunAsInvoker')
+        env.update(WORKBENCH_OFFLINE_TEST='1')
     for key in ('USERPROFILE','APPDATA','LOCALAPPDATA','TEMP','TMP'):
         path=testdir/key
         path.mkdir()
@@ -210,7 +215,7 @@ def run(archive, output, action, live, recorded=None):
             assert ui['pid']==p.pid and re.fullmatch('http://127[.]0[.]0[.]1:87[0-9]{2}',url)
             health=api('health')
             assert health['frozen'] and health['worker_group'] and health['version']==manifest['release']
-            if live:assert health['administrator']
+            if live:assert not health['administrator']
             boot=api('bootstrap')
             assert not boot['catalog']['snapshots']
             token=boot['token']
@@ -223,7 +228,14 @@ def run(archive, output, action, live, recorded=None):
                 assert coverage['complete'] and not coverage['missed'] and coverage['accepted']>0
                 result['scan_complete']=True
                 worker=api('state')['job']['worker_pid']
-                eventually(lambda: not psutil.pid_exists(worker),5,'finished worker is still running')
+                def worker_exited():
+                    try:proc=win32api.OpenProcess(win32con.SYNCHRONIZE,False,worker)
+                    except win32api.error as exc:
+                        if exc.winerror==87:return True
+                        raise
+                    try:return not alive(proc)
+                    finally:proc.Close()
+                eventually(worker_exited,5,'finished worker is still running')
                 backend=read(rt/'goodscanner/server.json')
                 assert backend['owner']==ui['worker_group'] and backend['state']=='running'
                 native=handle(backend['pid'],app/'bin/goodscanner/workbench_goodscanner.exe',resources)

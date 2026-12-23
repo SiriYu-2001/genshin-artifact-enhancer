@@ -109,6 +109,33 @@ class WorkerTests(unittest.TestCase):
                 b.close()
                 with self.assertRaisesRegex(RuntimeError,'退出'):b.spawn(cmd,cwd=tmp,env=os.environ)
 
+    def test_nested_cancellation_does_not_kill_another_task_in_same_ui(self):
+        import win32job
+        from enhancer.worker_group import WorkerGroup
+        from enhancer.job_control import terminate_job
+        g=WorkerGroup();self.addCleanup(g.close)
+        from contextlib import ExitStack
+        with TemporaryDirectory() as tmp,ExitStack() as handles:
+            handles.callback(g.close)
+            def sleeper():
+                return g.spawn([sys._base_executable,'-u','-c',
+                    'import subprocess,sys,time; child=subprocess.Popen([sys.executable,"-c","import time;time.sleep(30)"]);print(child.pid);time.sleep(30)'],
+                    cwd=tmp,env=os.environ)
+            one,two=sleeper(),sleeper()
+            with one.stdout,two.stdout:
+                self.assertTrue(int(one.stdout.readline())>0)
+                self.assertTrue(int(two.stdout.readline())>0)
+                def active(worker):
+                    return win32job.QueryInformationJobObject(worker.task,win32job.JobObjectBasicAccountingInformation)['ActiveProcesses']
+                before=active(two)
+                self.assertGreaterEqual(before,2)  # a venv may add a launcher
+                terminate_job(one,tmp,grace=0)
+                self.assertIsNotNone(one.poll())
+                self.assertEqual(one.stdout.read(),'')
+                self.assertIsNone(two.poll())
+                self.assertEqual(active(two),before)
+                terminate_job(two,tmp,grace=0)
+
     def test_failed_assignment_never_falls_back_to_unprotected_worker(self):
         from enhancer.worker_group import WorkerGroup
         group=WorkerGroup()

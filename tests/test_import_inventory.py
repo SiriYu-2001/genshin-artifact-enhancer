@@ -56,8 +56,10 @@ class InventoryImportTests(unittest.TestCase):
 
     def test_old_derived_inventory_only_recovers_unchanged_rows_from_local_original(self):
         from enhancer.batch import save
-        from test_gg_capture import received
-        raw=received()
+        sample=good_artifact()
+        for stat,rolls in zip(sample['substats'],[[3.5,3.11,3.11,3.11,3.11,2.72],[5.18],[18.65],[18.52]]):
+            stat['rolls']=rolls
+        raw=document([sample,{'rarity':4}])
         rows,summary=parse_document(raw)
         for stat in rows[0]['substats']:
             del stat['verified_rolls']

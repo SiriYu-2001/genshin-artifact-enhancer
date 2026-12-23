@@ -102,9 +102,10 @@ class FeedbackTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root=Path(tmp);folder=root/'ui/jobs/a';folder.mkdir(parents=True)
             (folder/'job.json').write_text(json.dumps({'status':'running','worker_pid':123}))
-            process=Mock();process.cmdline.return_value=['unrelated.exe']
-            with patch('psutil.Process',return_value=process):recover_orphaned_jobs(root)
-            process.kill.assert_not_called();process.children.assert_not_called()
+            with patch('os.kill') as kill,patch('subprocess.Popen') as spawn:
+                recover_orphaned_jobs(root)
+                kill.assert_not_called();spawn.assert_not_called()
+            self.assertTrue((folder/'stop.signal').exists())
             self.assertEqual(json.loads((folder/'job.json').read_text())['status'],'stopped')
 
     def test_live_source_classification_controls_whether_a_step_is_requested(self):

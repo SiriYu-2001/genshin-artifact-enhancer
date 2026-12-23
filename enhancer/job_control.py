@@ -23,25 +23,13 @@ def pending_operations(runtime):
 
 
 def terminate_job(process,runtime,grace=1.5):
-    import psutil
-    runtime=Path(runtime)
-    if process.poll() is not None:return
-    children=[]
-    try:children=psutil.Process(process.pid).children(recursive=True)
-    except (psutil.Error,ValueError):pass
+    """After a short grace, cancel only this request's handle-bound subtree."""
     until=time.monotonic()+grace
     while process.poll() is None and time.monotonic()<until:time.sleep(.05)
-    if process.poll() is None:
-        try:children+=psutil.Process(process.pid).children(recursive=True)
-        except (psutil.Error,ValueError):pass
-    # psutil guards against PID reuse. Never terminate an arbitrary process by name.
-    seen=set()
-    for child in reversed(children):
-        if child.pid in seen:continue
-        seen.add(child.pid)
-        try:child.kill()
-        except psutil.Error:pass
-    if process.poll() is None:process.terminate()
+    if hasattr(process,'terminate_tree'):
+        process.terminate_tree()
+    elif process.poll() is None:
+        process.terminate()
     try:process.wait(timeout=2)
     except Exception:
         if process.poll() is None:process.kill()
@@ -87,34 +75,18 @@ def cancel_batch(runtime):
 
 
 def recover_orphaned_jobs(runtime):
-    """A restarted UI cancels only workers with its exact recorded request path."""
-    import psutil
+    """The previous UI's kill-on-close job owns the old process handles."""
     from .batch import save
     runtime=Path(runtime);found=False
-    for marker in (runtime/'ui/jobs').glob('*/gg-cleanup-needed'):
-        from .gg_capture import clean_job_files
-        marker.unlink(missing_ok=True)
-        clean_job_files(marker.parent)
     for path in (runtime/'ui/jobs').glob('*/job.json'):
         try:job=json.loads(path.read_text(encoding='utf-8'))
         except (ValueError,OSError):continue
         if job.get('status')!='running':continue
         found=True
-        if job.get('kind')!='gg-import':(runtime/'stop.signal').touch()
+        (runtime/'stop.signal').touch()
         (path.parent/'stop.signal').touch()
-        try:
-            process=psutil.Process(job['worker_pid']);args=process.cmdline()
-            expected=str((path.parent/'request.json').resolve())
-            if expected in args and 'enhancer.ui_worker' in args:
-                for child in process.children(recursive=True):
-                    try:child.kill()
-                    except psutil.Error:pass
-                process.kill()
-                if job.get('kind')=='gg-import':process.wait(timeout=5)
-        except (psutil.Error,KeyError,ValueError):pass
-        if job.get('kind')=='gg-import':
-            from .gg_capture import clean_job_files
-            clean_job_files(path.parent)
+        # Never act on a PID from disk. A surviving worker also sees its
+        # permanent per-request signal, even after a new run clears global stop.
         job.update(status='stopped',stop_requested=True,finished=time.time(),restart_recovered=True);save(path,job)
     active=runtime/'active-batch.json'
     if active.exists():

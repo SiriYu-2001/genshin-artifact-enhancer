@@ -165,7 +165,7 @@ class BackendLifecycleTests(unittest.TestCase):
             root=Path(tmp);old=self.fixture(root,'old');client=good.GoodClient(old,root)
             new=self.fixture(root,'new');new['pid']=789;good.save(root/'runtime/goodscanner/server.json',new)
             client.request=Mock(side_effect=[{'window':{'found':True,'width':1920,'height':1080}},requests.ReadTimeout('old reply lost')])
-            with patch.object(good,'owned_process_running',return_value=False),patch('psutil.Process') as process:
+            with patch.object(good,'owned_process_running',return_value=False),patch.object(good,'service_native_stop') as process:
                 with self.assertRaises(requests.ReadTimeout):client.run('/equip',{'equip':[]},root/'job','equip')
             process.assert_not_called()
             self.assertEqual(good.read(root/'runtime/goodscanner/server.json'),new)

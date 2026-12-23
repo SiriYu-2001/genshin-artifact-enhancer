@@ -21,7 +21,7 @@ from .batch import save
 from .ui_config import compile_config,MAINS
 from .model import MEANS,ROLLS
 from .sets import SET_LABELS
-from . import gg_capture, upgrade_review, result_equipment
+from . import upgrade_review, result_equipment
 from .update_check import UpdateCheck
 
 ASSETS=Path(__file__).resolve().parents[1]/'web'
@@ -44,9 +44,6 @@ def public_report(data):
         return {k:data[k] for k in ('kind','status','error','guide','options','message','spent') if k in data}
     if data.get('kind')=='dust-timing':
         return {k:data[k] for k in ('kind','status','error','character','demand_name','options','today','horizons') if k in data}
-    if data.get('kind')==gg_capture.KIND:
-        return {k:data[k] for k in ('kind','status','error','snapshot_id','five_star','full_roll_history',
-                                     'mature','skipped_lower_rarity','duplicate') if k in data}
     if data.get('kind')=='resource-plan':
         return {k:data[k] for k in ('kind','status','character','demand_name','options','baseline','next','base_notes','inventory',
                                      'policies','empirical_pareto','recommended_policy','pilot_trials','pilot_joint_minus_greedy','method','scope') if k in data}
@@ -282,10 +279,13 @@ class Backend:
             modified=max(path.stat().st_mtime,update.stat().st_mtime if update else 0)
             source=read(path.parent/'snapshot-source.json')
             imported=read(path.parent/'import-info.json')
-            gg=(imported or {}).get('gg_capture')
-            if gg:
-                if update and update.stat().st_mtime<=gg['observed_at']:update=None
-                modified=max(modified,gg['observed_at'])
+            # Older imported snapshots may have a more recent observation than their raw files.
+            observed = max((v['observed_at'] for v in (imported or {}).values()
+                            if isinstance(v,dict) and isinstance(v.get('observed_at'),(int,float))
+                            and v.get('release')), default=0)
+            if observed:
+                if update and update.stat().st_mtime<=observed:update=None
+                modified=max(modified,observed)
             goodscan=read(path.parent/'goodscanner-info.json')
             bgiscan=read(path.parent/'bgi-info.json')
             self.snapshots[identifier]={'id':identifier,'path':str(path.parent.resolve()),'updates':str(update) if update else None,
@@ -300,7 +300,7 @@ class Backend:
             if reshape:
                 self.snapshots[identifier].update(label='重塑后已核实的库存',
                     ownership_stale=reshape.get('ownership_stale') is not False or equip_time > path.stat().st_mtime)
-            if gg:self.snapshots[identifier].update(label='GG 精确导入',engine='GGScanner')
+            if observed:self.snapshots[identifier].update(label='历史 GOOD 库存',engine='GOOD')
             if bgiscan:self.snapshots[identifier].update(engine='BGI',label='BGI · '+('全库五星' if bgiscan.get('scope')=='all' else '当前筛选'))
         profiles=[{'id':p.stem,'data':read(p)} for p in (self.root/'profiles').glob('*.json')]
         example=read(self.root/'examples/12-builds.json')
@@ -422,6 +422,8 @@ class Backend:
         return {'plans':plans,'hands':hands}
 
     def state(self):
+        from .vision_session import active,elevated
+        authorized = elevated() or bool(self.workers and active(self.workers.identity))
         job=None
         if self.job:
             job={k:v for k,v in self.job.items() if k not in ('logs','output','request')}
@@ -456,7 +458,7 @@ class Backend:
         if hand:
             guide_context = {k:hand[k] for k in ('config_id','demand_id','source_report','objective')}
             guide_context['snapshot_id'] = hand['snapshot']['id']
-        return {'equipment_recovery':equipment_recovery,'pending_reshape':guide_context,'job':job,'hotkey':self.hotkey.status() if getattr(self,'hotkey',None) else None,'can_resume':active.get('status') in ('stopped','needs-attention','cancelled'),
+        return {'vision_authorized':authorized,'equipment_recovery':equipment_recovery,'pending_reshape':guide_context,'job':job,'hotkey':self.hotkey.status() if getattr(self,'hotkey',None) else None,'can_resume':active.get('status') in ('stopped','needs-attention','cancelled'),
                 'unfinished_batch':unfinished,'can_stop':bool(self.process and self.process.poll() is None) or self.stop_available,
                 'needs_reconciliation':bool(pending),'pending_record_count':len(pending),
                 'controller':session.get('state','stopped'),'busy':self.busy(),'stopping':self.stopping,'stop_error':self.stop_error,
@@ -469,7 +471,7 @@ class Backend:
             kind=payload.get('kind')
             from .execution_backend import require_supported
             require_supported(self.root,kind)
-            if kind not in ('scan','start','resume','equip','retry-equip','backend-check','reconcile','reshape-guide',gg_capture.KIND,*PASSIVE_JOBS):raise ValueError('未知操作')
+            if kind not in ('scan','start','resume','equip','retry-equip','backend-check','reconcile','reshape-guide',*PASSIVE_JOBS):raise ValueError('未知操作')
             request={'kind':kind}
             data=None
             selected_result=None
@@ -577,6 +579,8 @@ class Backend:
             env=dict(__import__('os').environ,WORKBENCH_JOB_KIND=kind,PYTHONIOENCODING='utf-8',PYTHONUNBUFFERED='1',ENHANCER_JOB_STOP_FILE=str(directory/'stop.signal'))
             cmd=[sys.executable,'-u','-m','enhancer.ui_worker',str(directory/'request.json')]
             if self.workers is not None:
+                if kind not in PASSIVE_JOBS:
+                    env['WORKBENCH_UI_PID']=str(os.getpid())
                 process=self.workers.spawn(cmd,cwd=self.root,env=env)
             else:
                 process=subprocess.Popen(cmd,cwd=self.root,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
@@ -600,22 +604,7 @@ class Backend:
                     log.write(line);log.flush();job['logs'].append(line.rstrip())
         reader=threading.Thread(target=drain,daemon=True);reader.start()
         code=process.wait();reader.join(timeout=.5)
-        prepared=None;import_error=None
-        if job['kind']==gg_capture.KIND and code==0 and not job['stop_requested']:
-            try:prepared=gg_capture.prepare_import(directory)
-            except (OSError,ValueError) as exc:import_error=str(exc)
         with self.lock:
-            if job['kind']==gg_capture.KIND:
-                if job['stop_requested']:
-                    save(directory/'result.json',{'kind':gg_capture.KIND,'status':'stopped'})
-                elif code==0:
-                    try:
-                        if import_error:raise ValueError(import_error)
-                        received=read(directory/'result.json',{})
-                        save(directory/'result.json',gg_capture.publish(self.runtime,prepared,received['observed_at']))
-                    except (KeyError,OSError,ValueError) as exc:
-                        code=1
-                        save(directory/'result.json',{'kind':gg_capture.KIND,'status':'failed','error':str(exc)})
             job['exit_code']=code;job['finished']=time.time()
             output=read(job['output'],{})
             if code==0 and job['kind']==upgrade_review.KIND:
@@ -639,8 +628,6 @@ class Backend:
                 if job['kind'] in ('scan','start','resume','equip','retry-equip','reconcile'):
                     self.stop_available=job['status']=='failed' and not job['stop_requested']
             save(directory/'job.json',{k:v for k,v in job.items() if k!='logs'})
-        if job['kind']==gg_capture.KIND:
-            gg_capture.clean_job_files(directory)
         # Disk cleanup must never hold the task-submission/stop lock.
         try:
             from .storage_management import finish_cleanup
@@ -660,7 +647,7 @@ class Backend:
                 job['stop_requested']=True
                 try:
                     (self.directory/'jobs'/job['id']/'stop.signal').touch()
-                    if job['kind'] not in PASSIVE_JOBS and job['kind']!=gg_capture.KIND:
+                    if job['kind'] not in PASSIVE_JOBS:
                         (self.runtime/'stop.signal').touch()
                 except OSError:
                     traceback.print_exc()
@@ -699,13 +686,6 @@ class Backend:
             if self.stopping:return {'stopped':False,'stopping':True}
             if expected and (not self.job or expected.get('job_id')!=self.job['id'] or expected.get('kind')!=self.job['kind']):
                 raise ValueError('任务已变化，请刷新状态后再停止')
-            if self.job and self.job['kind']==gg_capture.KIND and self.job['status']=='running':
-                self.job['stop_requested']=True
-                (self.directory/'jobs'/self.job['id']/'stop.signal').touch()
-                if self.process and self.process.poll() is None:
-                    self.stopping=True;self.stop_error=None
-                    threading.Thread(target=self.finish_stop,args=(self.process,self.job,False),daemon=True).start()
-                return {'stopped':False,'stopping':True}
             if expected and (not self.process or self.process.poll() is not None):return {'stopped':False}
             math_running=self.process and self.process.poll() is None and self.job and self.job['kind'] in PASSIVE_JOBS
             if not math_running:(self.runtime/'stop.signal').touch()
@@ -734,8 +714,7 @@ class Backend:
         error=None
         try:
             from .job_control import terminate_job
-            if job['kind']==gg_capture.KIND:terminate_job(process,self.runtime,grace=8)
-            else:terminate_job(process,self.runtime)
+            terminate_job(process,self.runtime)
             if game:
                 from .execution_backend import selected
                 if selected(self.root)=='bgi':
@@ -761,8 +740,6 @@ class Backend:
                         save(self.directory/'jobs'/job['id']/'job.json',{k:v for k,v in job.items() if k!='logs'})
 
     def emergency_stop(self):
-        if self.job and self.job['kind']==gg_capture.KIND and self.job['status']=='running':
-            return self.stop({'kind':gg_capture.KIND,'job_id':self.job['id']})
         # Write first: input/scanner loops can observe this even if another lock is held.
         (self.runtime/'stop.signal').touch()
         from .execution_backend import selected

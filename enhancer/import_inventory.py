@@ -216,7 +216,7 @@ def parse_document(content):
     return rows,summary
 
 
-def commit_import(runtime,rows,summary,label,*,original_good=None,gg_capture=None):
+def commit_import(runtime,rows,summary,label,*,original_good=None):
     if not summary['can_import']:raise ValueError('请先修正导入错误，不会静默丢弃错误的五星圣遗物')
     encoded=json.dumps(rows,sort_keys=True,ensure_ascii=False,allow_nan=False).encode()
     raw=original_good.encode('utf-8') if original_good is not None else None
@@ -232,12 +232,6 @@ def commit_import(runtime,rows,summary,label,*,original_good=None,gg_capture=Non
                 except BaseException:
                     stream.close();pending.unlink(missing_ok=True);raise
             pending.replace(directory/'good.json')
-        if gg_capture is not None:
-            path=directory/'import-info.json'
-            info=json.loads(path.read_text(encoding='utf-8'))
-            if gg_capture['observed_at']>=info.get('gg_capture',{}).get('observed_at',0):
-                info['gg_capture']=gg_capture
-                save(path,info)
         return directory,True
     # Publish the private original and the normalized view as one snapshot.
     import tempfile,os
@@ -247,7 +241,6 @@ def commit_import(runtime,rows,summary,label,*,original_good=None,gg_capture=Non
         save(temp/'scan-count.json',{'requested':len(rows),'source':'import','game_scan_verified':False})
         label=Path(str(label).replace('\\','/')).name[:100] or summary['format']+' 导入'
         info={'label':label,'created':time.time(),'digest':digest,'summary':summary}
-        if gg_capture is not None:info['gg_capture']=gg_capture
         if raw is not None:
             (temp/'good.json').write_bytes(raw)
             info.update(original='good.json',original_sha256=digest)
@@ -257,7 +250,7 @@ def commit_import(runtime,rows,summary,label,*,original_good=None,gg_capture=Non
             if not directory.is_dir():raise
             for child in temp.iterdir():child.unlink()
             temp.rmdir()
-            return commit_import(runtime,rows,summary,label,original_good=original_good,gg_capture=gg_capture)
+            return commit_import(runtime,rows,summary,label,original_good=original_good)
     except Exception:
         for p in temp.iterdir():p.unlink()
         temp.rmdir();raise

@@ -59,7 +59,7 @@ globalThis.fetch=async(url,options={})=>{
     return Response.json({id:'a'.repeat(32),config:body.config});
   }
   if(url.startsWith('/api/config/'))return Response.json(savedConfig);
-  if(url==='/api/jobs')return Response.json({id:body.kind==='gg-import'?'gg-job':'test-job'}); // Never start a real game job in DOM tests.
+  if(url==='/api/jobs')return Response.json({id:'test-job'}); // Never start a real game job in DOM tests.
   if(url==='/api/stop')return Response.json({stopped:true});
   if(url==='/api/exit')return Response.json({exiting:true});
   if(url==='/api/health')throw Error('service stopped');
@@ -499,24 +499,7 @@ assert.ok($('dust-pair-compare').hidden);
 window.ArtifactWorkbench.showPage('inventory');
 currentState={busy:false,can_stop:false,job:null,timings:[]};
 await new Promise(r=>setTimeout(r,1750));
-const chosenBeforeGG=$('snapshot').value;
-$('inventory-gg').click();await tick();
-assert.deepEqual(requests.filter(r=>r.url==='/api/jobs').at(-1).body,{kind:'gg-import'});
-assert.equal(window.location.hash,'#inventory');
-currentState={busy:true,can_stop:true,job:{kind:'gg-import',id:'gg-job',status:'running',started:Date.now()/1000,logs:[JSON.stringify({phase:'gg_listening',message:'监听已就绪'})]}};
-await new Promise(r=>setTimeout(r,1750));
-assert.ok($('inventory-gg-status').textContent.includes('监听已就绪'));assert.equal($('inventory-gg-stop').hidden,false);
-$('inventory-gg-stop').click();await tick();
-assert.deepEqual(requests.filter(r=>r.url==='/api/stop').at(-1).body,{kind:'gg-import',job_id:'gg-job'});
-currentState={busy:false,job:{...currentState.job,status:'stopped',finished:Date.now()/1000,result:{status:'stopped'}}};
-await new Promise(r=>setTimeout(r,1750));assert.equal($('snapshot').value,chosenBeforeGG);
-$('inventory-gg').click();await tick();
-bootstrap.catalog.snapshots.unshift({id:'gg-snapshot',date:'01-01 00:01',source:'import',label:'GG 精确导入',five_star:10});
-currentState.job={...currentState.job,status:'completed',result:{kind:'gg-import',status:'completed',snapshot_id:'gg-snapshot',five_star:10,full_roll_history:9,mature:5}};
-await new Promise(r=>setTimeout(r,1750));assert.equal($('snapshot').value,'gg-snapshot');
-assert.equal($('fresh-scan').checked,false);assert.ok($('inventory-gg-status').textContent.includes('9 件带完整档位'));
-$('inventory-snapshot').value=chosenBeforeGG;$('inventory-snapshot').dispatchEvent(new window.Event('change'));
-await new Promise(r=>setTimeout(r,1750));assert.equal($('snapshot').value,chosenBeforeGG);
+assert.equal(document.querySelectorAll('.inventory-entry-grid .entry-card').length,2);
 const exitPanel=$('exit-dialog');
 exitPanel.showModal=()=>exitPanel.open=true;
 exitPanel.close=()=>exitPanel.open=false;

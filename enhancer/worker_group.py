@@ -26,7 +26,7 @@ class _ProcessInfo(C.Structure):
     _fields_ = [('process', W.HANDLE), ('thread', W.HANDLE), ('pid', W.DWORD), ('tid', W.DWORD)]
 
 
-def _spawn(argv, cwd, env, job, stdin, stdout):
+def _spawn(argv, cwd, env, job, task, stdin, stdout):
     import _winapi
     api = C.WinDLL('kernel32', use_last_error=True)
     init = api.InitializeProcThreadAttributeList
@@ -49,7 +49,9 @@ def _spawn(argv, cwd, env, job, stdin, stdout):
     try:
         # PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_JOB_LIST.
         handles = (W.HANDLE*2)(stdin, stdout)
-        jobs = (W.HANDLE*1)(int(job))
+        # Assign both jobs atomically. Cancellation targets the inner job;
+        # forced exit of the UI always closes the entire outer session.
+        jobs = (W.HANDLE*2)(int(job),int(task))
         for key, values in ((0x20002, handles), (0x2000D, jobs)):
             if not update(attrs, 0, key, values, C.sizeof(values), None, None):
                 raise C.WinError(C.get_last_error())
@@ -70,8 +72,13 @@ def _spawn(argv, cwd, env, job, stdin, stdout):
 
 class _Worker:
     """The monitor needs only a read pipe and the original process handle."""
-    def __init__(self, handle, pid, stream):
+    def __init__(self, handle, pid, stream, task):
         self.handle, self.pid, self.stdout = handle, pid, stream
+        self.task = task
+
+    def terminate_tree(self):
+        import win32job
+        win32job.TerminateJobObject(self.task, 1)
 
     def wait(self, timeout=None):
         import _winapi
@@ -107,21 +114,23 @@ class WorkerGroup:
         win32job.SetInformationJobObject(self.job, win32job.JobObjectExtendedLimitInformation, info)
 
     def spawn(self, argv, *, cwd, env):
-        import msvcrt
+        import msvcrt,win32job
         if not self.job:
             raise RuntimeError('工坊正在退出。')
         env = dict(env, WORKBENCH_OWNER=self.identity)
+        task = win32job.CreateJobObject(None,'Local\\ArtifactWorkbench.Task.'+uuid.uuid4().hex)
         rd, wr = os.pipe()
         stream = os.fdopen(rd, 'r', encoding='utf-8', errors='replace')
         try:
             with os.fdopen(wr, 'wb') as target, open(os.devnull, 'rb') as source:
                 for f in (source,target):
                     os.set_inheritable(f.fileno(),True)
-                handle, pid = _spawn(argv, cwd, env, self.job,
+                handle, pid = _spawn(argv, cwd, env, self.job, task,
                                      msvcrt.get_osfhandle(source.fileno()),
                                      msvcrt.get_osfhandle(target.fileno()))
-            return _Worker(handle, pid, stream)
+            return _Worker(handle, pid, stream, task)
         except Exception:
+            task.Close()
             stream.close()
             raise
 

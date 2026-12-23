@@ -1,8 +1,8 @@
 # Windows 便携版与源码构建
 
-普通用户只下载 Release 的 `ArtifactWorkbench-v1.2.1-windows-x64.zip`，完整解压到有写权限的目录，双击 `ArtifactWorkbench.exe` 并允许 Windows 管理员提示。网页会自动打开。不要只复制 EXE。
+普通用户只下载 Release 的 `ArtifactWorkbench-v1.3.0-windows-x64.zip`，完整解压到有写权限的目录，双击 `ArtifactWorkbench.exe`，不需要提权。网页会自动打开。不要只复制 EXE。
 
-Windows 包已包含修改版 GOODScanner、内嵌 OCR 模型、离线游戏映射、ONNX Runtime、Python 和所需运行库；兼容用 yas／霜华文件也随包提供。无需另行下载插件、Python、Node、模型或 Agent，也无需手动启动 GOODScanner GUI。扫描、强化和穿戴统一使用包内 GOODScanner，子进程继承主程序权限。支持 Windows x64、16:9 游戏客户区（含 3840×2160）、简体中文。
+Windows 包已包含修改版 GOODScanner、内嵌 OCR 模型、离线游戏映射、ONNX Runtime、Python 和所需运行库；另含重塑所需的只读 OCR。无需另行下载插件、Python、Node、模型或 Agent，也无需手动启动 GOODScanner GUI。扫描、强化和穿戴统一使用包内 GOODScanner，仅视觉执行器在第一次游戏操作时申请 Windows 授权，同一会话复用。退出后授权失效。支持 Windows x64、16:9 游戏客户区（含 3840×2160）、简体中文。
 
 ## 怎样完全退出
 
@@ -31,7 +31,7 @@ Windows 包已包含修改版 GOODScanner、内嵌 OCR 模型、离线游戏映�
 
 ## 个人数据
 
-用「导入培养配置」打开随包的 `examples/12-builds.json` 即可加载 12 项多角色示例。该文件不绑定库存。GG 精确导入是可选项，需要正常登录游戏。请等监听就绪再启动游戏，进入大世界后等待工坊校验。GOOD 原始文件、操作记录和重塑证据只存本机。不要分享已经运行过的程序目录。
+用「导入培养配置」打开随包的 `examples/12-builds.json` 即可加载 12 项多角色示例。该文件不绑定库存。本地 GOOD 文件可能包含个人信息，确认过的档位可单独用于评分。请勿公开原始文件和运行目录。
 
 ## 开发者构建
 
@@ -52,11 +52,11 @@ Pop-Location
 ```powershell
 python -m pip install -r requirements.txt
 python -m pip install pyinstaller==6.22.3
-python tools/build_windows.py --version v1.2.1 --goodscanner-bin vendor/goodscanner/target/release/workbench_goodscanner.exe
+python tools/build_windows.py --version v1.3.0 --goodscanner-bin vendor/goodscanner/target/release/workbench_goodscanner.exe
 ```
 
-构建器还需要兼容 yas 产物、bin/cocogoat-control.exe 和 onnxruntime.dll；可用 --yas-bin-dir、--frostflake 指定来源。GG 精确导入依赖固定版本 GGScanner v2026.11.27。可从本次 Windows 包的 bin/ggcapture 取得经校验的程序、ONNX Runtime 和公开映射，或用 --ggcapture-dir 指定相同版本的目录。摘要见 enhancer/gg_capture.py。成品 Windows ZIP 已包含这些文件。构建器不复制 runtime，并拒绝覆盖已有输出目录。
+构建器需要 yas_readonly.exe、视觉执行器和 ONNX Runtime。可用 --yas-bin-dir 指定只读程序目录。构建层只允许三个可执行文件，拒绝覆盖现有输出。
 
 ## 验证
 
-`python -m unittest discover -s tests -v` 运行离线测试。游戏验收需显式提供自己的库存/配装，并在允许游戏操作的管理员环境中进行。当前版的实际验收范围及限制见 RELEASE_NOTES.md；不把离线通过表述为所有游戏状态均已实测。
+`python -m unittest discover -s tests -v` 运行离线测试。游戏验收需显式提供自己的库存/配装，并在普通 Windows 桌面确认首次游戏操作的授权。当前版的实际验收范围及限制见 RELEASE_NOTES.md；不把离线通过表述为所有游戏状态均已实测。

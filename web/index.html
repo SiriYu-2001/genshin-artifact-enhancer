@@ -90,30 +90,20 @@
     </div>
   </div>
   <div class="inventory-entry-grid">
-    <article class="panel entry-card gg-card">
-      <div class="entry-art" aria-hidden="true"><span class="relic crystal"></span></div>
-      <h2>GG 精确导入</h2>
-      <p class="entry-desc">登录游戏时读取库存，保留副词条初值和每次强化的档位。</p>
-      <div class="entry-actions">
-        <button id="inventory-gg" class="btn primary" type="button">开始精确导入</button>
-        <button id="inventory-gg-stop" class="btn" type="button" hidden>取消导入</button>
-      </div>
-      <p id="inventory-gg-status" class="entry-note" role="status" aria-live="polite">等工坊提示“监听已就绪”后再启动原神</p>
-    </article>
     <article id="inventory-drop" class="panel entry-card import-card">
       <div class="entry-art" aria-hidden="true"><span class="relic journal"></span></div>
       <h2>导入 JSON 文件</h2>
-      <p class="entry-desc">支持 GOODScanner、GOOD v1–v3 和莫娜占卜导出的圣遗物数据。</p>
+      <p class="entry-desc">支持 GOOD v1–v3 和莫娜 JSON。保留文件中的初始值、逐次强化档位和定制标记。</p>
       <div class="entry-actions">
         <button id="inventory-import" class="btn primary" type="button">选择 JSON 文件</button>
         <input id="inventory-file" type="file" accept=".json,application/json" hidden>
       </div>
-      <p class="entry-note">也可将文件拖到这里，预览后确认导入</p>
+      <p class="entry-note">可拖放文件，无需启动游戏或管理员授权</p>
     </article>
     <article class="panel entry-card scan-card">
       <div class="entry-art" aria-hidden="true"><span class="relic backpack"></span></div>
       <h2>扫描游戏背包</h2>
-      <p id="engine-scan-note" class="entry-desc">读取游戏中已筛选的圣遗物。请使用简体中文和 16:9 游戏窗口。</p>
+      <p id="engine-scan-note" class="entry-desc">通过画面识别当前筛选。首次操作游戏时，Windows 会请求一次管理员授权。</p>
       <div class="entry-actions"><button id="inventory-scan" class="btn primary" type="button">扫描当前筛选</button></div>
       <button id="inventory-scan-all" type="button" class="text-action entry-note">扫描全部 <span>（清空筛选）</span> <span aria-hidden="true">→</span></button>
     </article>
@@ -195,7 +185,7 @@
 <details class="panel log-panel"><summary>脚本日志 <span class="small muted">用于检查识别、定位与停手原因</span></summary><pre id="logs">尚无日志</pre></details></section>
 <section id="page-loadouts" class="page"><div class="page-heading"><div><p class="eyebrow">工作区</p><h1>我的配装</h1><p class="muted">保存完整五件装备，为同一角色保留不同玩法。</p></div><button id="refresh-library" class="btn">刷新配装库</button></div><div id="loadout-list" class="loadout-grid"></div><div class="panel loadout-footer"><p class="small muted">选择要同时穿戴的配装。同一角色一次只选一套；物品冲突会阻止执行。穿戴后会核验五件属性及装备者。</p><button id="equip-loadouts" class="btn primary">穿戴选中的配装</button></div></section>
 <section id="page-engine" class="page"><div class="page-heading"><div><p class="eyebrow">了解更多</p><h1>识别与运行</h1><p class="muted">了解库存扫描、物品定位与结果核验。</p></div></div>
-<article class="panel"><h2>游戏执行后端</h2><div class="fields two"><label>后端<select id="execution-backend"><option value="goodscanner">GOODScanner（独立工坊）</option><option value="bgi">BGI（扫描与穿戴验收）</option></select></label><label>BGI 安装目录<input id="bgi-root" type="text" placeholder="C:\Program Files\BetterGI"></label></div><button id="save-engine" class="btn primary">保存后端／安装 BGI 连接脚本</button><p id="engine-connection-state" class="small muted"></p><p id="engine-limit" class="notice" hidden>BGI 强化尚未通过验收，目前只开放扫描与穿戴。不会回退到其他控制器。</p></article><div class="engine-grid"><article class="panel"><span class="tag">OCR</span><h2 id="engine-title">统一执行器：GOODScanner</h2><p>包内后台服务直接调用 GOODScanner 的扫描、筛选、窗口和键鼠控制。工坊负责评分、序贯决策、队伍优先级和配装计划。</p><p class="muted">逐阶段强化也使用 GOODScanner 的 OCR 与键鼠控制。五星素材始终禁用；确认结果未知时停止并保留记录。运行不依赖 Agent。</p><button id="check-backend" class="btn">检查 GOODScanner 连接</button></article><article class="panel"><span class="tag">MATCHING</span><h2>完整属性决定是否匹配</h2><p>套装、部位、星级、等级、主属性与全部副属性构成识别依据。位置和装备者只作定位提示。</p><p class="muted">找到候选不等于允许操作。强化前核验素材，换装后核验属性与装备者。</p></article></div>
+<article class="panel"><h2>游戏执行后端</h2><div class="fields two"><label>后端<select id="execution-backend"><option value="goodscanner">GOODScanner（独立工坊）</option><option value="bgi">BGI（扫描与穿戴验收）</option></select></label><label>BGI 安装目录<input id="bgi-root" type="text" placeholder="C:\Program Files\BetterGI"></label></div><button id="save-engine" class="btn primary">保存后端／安装 BGI 连接脚本</button><p id="engine-connection-state" class="small muted"></p><p id="engine-limit" class="notice" hidden>BGI 强化尚未通过验收，目前只开放扫描与穿戴。不会回退到其他控制器。</p></article><div class="engine-grid"><article class="panel"><span class="tag">OCR</span><h2 id="engine-title">统一执行器：GOODScanner</h2><p>包内后台服务直接调用 GOODScanner 的扫描、筛选、窗口和键鼠控制。工坊负责评分、序贯决策、队伍优先级和配装计划。</p><p class="muted">逐阶段强化也使用 GOODScanner 的 OCR 与键鼠控制。五星素材始终禁用；确认结果未知时停止并保留记录。运行不依赖 Agent。</p><p id="vision-access" class="small muted">导入文件、计算和预览无需管理员权限。</p><button id="check-backend" class="btn">授权并检查视觉执行器</button></article><article class="panel"><span class="tag">MATCHING</span><h2>完整属性决定是否匹配</h2><p>套装、部位、星级、等级、主属性与全部副属性构成识别依据。位置和装备者只作定位提示。</p><p class="muted">找到候选不等于允许操作。强化前核验素材，换装后核验属性与装备者。</p></article></div>
 <article class="panel explain"><h2>为什么有时快、有时慢？</h2><div class="explain-row"><b>全库扫描</b><p>由 GOODScanner 遍历五星库存并识别。扫描包含逐件点击、等待界面稳定、OCR和翻页；耗时随库存规模变化。已有 JSON 时可直接导入以跳过这一步。</p></div><div class="explain-row"><b>强化目标定位</b><p>当前选中物品匹配时直接复用；否则按套装、锁定、未满级、装备状态缩小范围。扫描位置是跳页提示，提示失效会从顶部重新核对。</p></div><div class="explain-row"><b>保存配装定位</b><p>先检查当前部位，再使用套装筛选和角色页四列网格。搜索时先读等级排除不符物品，候选再读完整属性；快速路径找不到时回退完整核对，已经穿对就跳过。</p></div><div class="explain-row"><b>纵向与横向移动</b><p>套装列表是两列菜单，需要纵向滚动查找；背包和角色页是不同网格。网格点击按行排列，部分跳页和回退会让移动轨迹不连续。点位检测按列收集，但点击前会按行整理。</p></div><div class="explain-row"><b>概率计算</b><p>库存重算阶段不点击游戏。程序会先用乐观潜力上界排除绝无改善可能的胚子，其余再精确枚举；这与OCR耗时分开统计。</p></div><div class="explain-row"><b>额外等待</b><p>动画、OCR重读、筛选菜单、模型初始化和证据保存都会影响速度。此前还出现过裁剪碰到星星、标点被误当数字等适配问题；这些会造成漏匹配和重复查找。</p></div></article>
 <div class="panel note-panel"><h3>实际调用耗时</h3><p class="small muted">包含截图、OCR、证据保存和首次模型初始化；不是单独的模型推理时间。</p><div id="timings" class="table-wrap"><p>下一次运行后会显示实测数据。</p></div></div>
 <div class="panel note-panel"><h3>当前实现边界</h3><p>独立工坊支持 Windows 简体中文和 16:9 游戏窗口。配装与培养支持四件套和 2+2。霜尘规划仅支持四件套。优先级分配是贪心策略，不保证联合全局最优。概率边界不确定、特殊保证机制不明或缺少完整基准时，会单独列出待处理项。</p><p>暴击率封顶只影响得分。所有模式均禁止以五星圣遗物作为素材；停止培养的五星不会自动解锁或喂掉。</p></div></section>
@@ -317,7 +307,7 @@
     <article class="panel guide-feature"><span class="tag">改善现有底子</span><h2>启圣之尘</h2><p>对已有的 +20 五星圣遗物重新分配强化。四种副词条和基础值保留，适合底子合适、强化不理想的物品。</p><dl class="cost-list"><div><dt>成本</dt><dd>花羽 1 · 沙杯冠 2</dd></div><div><dt>保底</dt><dd>全账号共享，节点按 3 → 3 → 4 循环</dd></div><div><dt>比较的结果</dt><dd>保留较好方案后的整套提升</dd></div></dl><button class="btn primary" data-go="dust">打开启圣之尘</button></article>
   </div>
   <article class="panel guide-block" id="guide-longterm"><h2>什么时候值得花霜尘？</h2><p>进入「长期规划」选角色和库存。自然刷取预测可以只算刷本，也可对照期末定制或重塑一件。单次用尘时机比较今天重塑与刷后重塑一手。霜尘联合规划比较多手策略和两种材料的用量。</p><p>预算、保底与即时建议共用。换库存、调整评分或完成重塑后，旧报告会标为待更新。重新模拟需要手动点击，重塑时不会自动运行。</p><button class="btn" data-go="planning">打开长期规划 →</button></article>
-<article class="panel guide-block" id="guide-prepare"><h2>从库存开始，再选择角色。</h2><ol class="guide-steps"><li><b>导入或扫描库存</b><p>进入“库存导入”，选择 GOODScanner／莫娜 JSON，检查预览后确认。没有文件时才需要扫描游戏。导入不要求游戏运行。</p></li><li><b>选择角色与预设</b><p>套用预设并核对套装、主属性、权重和暴击计分上限。也可保存自己的角色用途，之后重复使用。四件套要求同套至少四件。2+2 从候选套装中选两种，各至少两件。两种模式的第五件都不限。</p></li><li><b>先计算，再执行</b><p>点「只计算配装」后可直接选择角色或场景穿戴。点「预览强化」查看概率与期望提升，移出本轮不想培养的物品，再确认执行。预览不消耗材料。只有所选库存会参与计算，霜尘建议需要完整 +20 基准。</p></li></ol><div class="guide-tip">未知装备归属不会当作闲置；缺少定制状态或第四词条的物品保留待核验。定制和重塑需手动确认。自动强化确认后会分阶段消耗材料。</div><button class="btn primary" data-go="inventory">准备库存 →</button><button class="btn ghost" data-go="configure">角色与预设 →</button></article>
+<article class="panel guide-block" id="guide-prepare"><h2>从库存开始，再选择角色。</h2><ol class="guide-steps"><li><b>导入或扫描库存</b><p>进入“库存导入”，选择 GOOD 或莫娜 JSON，检查预览后确认。没有文件时才需要扫描游戏。导入不要求游戏运行。</p></li><li><b>选择角色与预设</b><p>套用预设并核对套装、主属性、权重和暴击计分上限。也可保存自己的角色用途，之后重复使用。四件套要求同套至少四件。2+2 从候选套装中选两种，各至少两件。两种模式的第五件都不限。</p></li><li><b>先计算，再执行</b><p>点「只计算配装」后可直接选择角色或场景穿戴。点「预览强化」查看概率与期望提升，移出本轮不想培养的物品，再确认执行。预览不消耗材料。只有所选库存会参与计算，霜尘建议需要完整 +20 基准。</p></li></ol><div class="guide-tip">未知装备归属不会当作闲置；缺少定制状态或第四词条的物品保留待核验。定制和重塑需手动确认。自动强化确认后会分阶段消耗材料。</div><button class="btn primary" data-go="inventory">准备库存 →</button><button class="btn ghost" data-go="configure">角色与预设 →</button></article>
   <article class="panel guide-block" id="guide-elixir"><p class="eyebrow">祝圣之霜 · 操作流程</p><h2>比较定制哪一件更值得。</h2><ol class="guide-steps">
     <li><b>选择角色／用途和库存快照</b><p>确认套装、主属性和暴击率计分上限符合这次用途。需要修改权重时，点击“编辑角色规则”。</p></li>
     <li><b>填写预算与该套剩余次数</b><p>例如本次愿意使用 4 个霜，预算就填 4。该套本版本已定制一次，剩余次数填 1。次数按套装共享，不是每个角色各有两次，也不会由这个建议页自动读取或扣减。</p></li>

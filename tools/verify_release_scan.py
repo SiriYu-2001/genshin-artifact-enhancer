@@ -8,12 +8,13 @@ from datetime import datetime
 from pathlib import Path
 from urllib.request import build_opener,ProxyHandler,Request
 
-import ctypes
-if os.name=="nt" and not ctypes.windll.shell32.IsUserAnAdmin():
-    raise RuntimeError("Run this verification harness from an Administrator terminal; the release EXE requires elevation.")
-
+# The UI must start as the current user. Only the first game operation
+# requests elevation from Windows, in the same way as a normal installation.
 ROOT=Path(__file__).resolve().parents[1]
-p=argparse.ArgumentParser();p.add_argument('--archive',type=Path,required=True);args=p.parse_args()
+p=argparse.ArgumentParser()
+p.add_argument('--archive',type=Path,required=True)
+p.add_argument('--scope',choices=('current','all'),default='current')
+args=p.parse_args()
 archive=args.archive.resolve();folder=ROOT/'runtime/release-isolation'/datetime.now().strftime('%Y%m%d-%H%M%S')
 folder.mkdir(parents=True,exist_ok=False)
 with zipfile.ZipFile(archive) as z:
@@ -47,11 +48,13 @@ try:
         if proc.poll() is not None:raise RuntimeError('Frozen app exited')
         time.sleep(.25)
     else:raise RuntimeError('Frozen app not ready')
+    assert not health['administrator'], 'Start the acceptance harness in a normal terminal'
     bootstrap=api('/api/bootstrap');token=bootstrap['token']
+    assert not api('/api/state')['vision_authorized']
     assert not bootstrap.get('draft')
     assert not api('/api/catalog')['snapshots']
     evidence.update(url=url,status='scanning');save()
-    job=api('/api/jobs',{'kind':'scan'})['id'];evidence['job']=job;save()
+    job=api('/api/jobs',{'kind':'scan','scope':args.scope})['id'];evidence['job']=job;save()
     print(json.dumps({'event':'scan_started','url':url,'job':job,'package':archive.name}),flush=True)
     start=time.monotonic();last='';last_progress=0
     while time.monotonic()-start<2700:
@@ -80,9 +83,13 @@ try:
     count=json.loads((scan/'scan-count.json').read_text(encoding='utf-8-sig'))['requested']
     assert len(raw)==count and {x['index'] for x in raw}==set(range(1,count+1))
     coverage=json.loads((scan/'coverage.json').read_text(encoding='utf-8'))
-    assert coverage['complete'] and coverage['termination']=='Exhausted'
-    assert coverage['visited']==coverage['expected']==coverage['five_star']+coverage['skipped_lower_rarity']
-    assert coverage['accepted']==coverage['five_star']==count and not coverage['unknown_rarity'] and not coverage['missed']
+    # Share the actual coverage rules, including filtered lists with empty cells.
+    import sys
+    sys.path.insert(0,str(ROOT))
+    from enhancer.good_backend import validate_scan_audit
+    intent=json.loads((scan/'request.json').read_bytes())
+    validate_scan_audit(coverage,intent['job_id'],count,args.scope)
+    assert api('/api/state')['vision_authorized']
     backend=json.loads((app/'runtime/goodscanner/server.json').read_text(encoding='utf-8'))
     assert Path(backend['exe_path']).resolve()==app/'bin/goodscanner/workbench_goodscanner.exe'
     assert backend['exe_hash']==manifest['files']['bin/goodscanner/workbench_goodscanner.exe']

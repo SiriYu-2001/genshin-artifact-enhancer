@@ -4,10 +4,8 @@ from datetime import datetime
 from pathlib import Path
 from urllib.request import build_opener,ProxyHandler,Request
 
-import ctypes
-if os.name=="nt" and not ctypes.windll.shell32.IsUserAnAdmin():
-    raise RuntimeError("Run this verification harness from an Administrator terminal; the release EXE requires elevation.")
-
+# The UI must start as the current user. Only the first game operation
+# requests elevation from Windows, in the same way as a normal installation.
 ROOT=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
 parser.add_argument('--archive',type=Path,required=True)
@@ -58,7 +56,9 @@ try:
         except (OSError,ValueError,KeyError):pass
         time.sleep(.25)
     else:raise RuntimeError('Frozen app did not start')
+    assert not health['administrator'], 'Start the acceptance harness in a normal terminal'
     token=api('/api/bootstrap')['token'];snapshot=api('/api/catalog')['snapshots'][0]
+    assert not api('/api/state')['vision_authorized']
     evidence.update(url=url,status='running');save()
     for identifier in ('alternate','saved','saved'):
         job=api('/api/jobs',{'kind':'equip','ids':[identifier],'snapshot_id':snapshot['id']})['id']

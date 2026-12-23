@@ -4,5 +4,4 @@ Pillow==9.3.0
 requests==2.32.3
 opencv-python==4.7.0.68
 onnxruntime==1.23.2
-psutil==7.0.0
 pywin32==310; sys_platform == "win32"

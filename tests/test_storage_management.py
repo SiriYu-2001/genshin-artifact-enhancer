@@ -85,6 +85,12 @@ class ManagementTests(unittest.TestCase):
             root=Path(tmp);r=root/'runtime';r.mkdir();outside=root/'outside';outside.mkdir();(outside/'game.png').write_bytes(b'x')
             link=r/'observe-20261003-120000-000001'
             try:link.symlink_to(outside,target_is_directory=True)
-            except OSError:self.skipTest('Symlink creation unavailable')
+            except OSError as exc:
+                # A standard Windows account can create a directory junction
+                # without Developer Mode or elevation. Test the same escape.
+                if getattr(exc,'winerror',None)!=1314:raise
+                import _winapi
+                _winapi.CreateJunction(str(outside),str(link))
+            self.assertEqual(link.resolve(),outside.resolve())
             self.assertEqual(inspect(r)['count'],0)
             self.assertTrue((outside/'game.png').exists())
